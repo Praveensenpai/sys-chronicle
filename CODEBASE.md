@@ -201,11 +201,11 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   async fn sync_media_with_options (raw_media : & str , duration_secs : u64 , watched_secs : u64 , force : bool ,) -> Result < Option < AnimeSyncRecord > >
   ```
 
-### `src/mal/history/tests.rs` (Role: general, Lines: 363)
+### `src/mal/history/tests.rs` (Role: general, Lines: 383)
 - **Responsibility**: Core general logic in src/mal/history/tests.rs
 - **Imports**: use super :: * 
 
-### `src/mal/history.rs` (Role: general, Lines: 640)
+### `src/mal/history.rs` (Role: general, Lines: 649)
 - **Responsibility**: Core general logic in src/mal/history.rs
 - **Imports**: use anyhow :: { Context , Result } , use chrono :: Local , use serde :: { Deserialize , Serialize } , use std :: fs :: { create_dir_all , OpenOptions } , use std :: io :: Write , use std :: path :: PathBuf , use crate :: monitor :: PlaybackInterval 
 - **Types & Enums**:
@@ -466,7 +466,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn truncate_footer_message (msg : & str , max_width : usize) -> String
   ```
 
-### `src/tui/media_inspector.rs` (Role: tui, Lines: 396)
+### `src/tui/media_inspector.rs` (Role: tui, Lines: 400)
 - **Responsibility**: Core tui logic in src/tui/media_inspector.rs
 - **Imports**: use ratatui :: { layout :: { Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , Gauge , Paragraph , Wrap } , Frame , } , pub use format :: { clean_display_title , format_display_filename , format_display_folder , format_time , truncate_footer_message , } , use super :: media_tab :: MediaTabState , use crate :: mal :: history :: AnimeSyncRecord , use crate :: mal :: SyncStatus 
 - **Public Functions & Signatures**:

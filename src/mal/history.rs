@@ -336,6 +336,7 @@ fn reconcile_records_metadata(records: &mut [AnimeSyncRecord]) {
     }
 
     for r in records.iter_mut() {
+        heal_inflated_watched_metrics(r);
         let meta_opt = if let Some(id) = r.mal_anime_id {
             by_id.get(&id)
         } else {
@@ -346,6 +347,24 @@ fn reconcile_records_metadata(records: &mut [AnimeSyncRecord]) {
         if let Some(meta) = meta_opt {
             apply_meta_to_record(r, meta);
         }
+    }
+}
+
+/// Restores true interval-based watch metrics for records previously inflated
+/// to 100% by MAL-ahead backfill.
+fn heal_inflated_watched_metrics(r: &mut AnimeSyncRecord) {
+    if r.status != SyncStatus::Synced || r.intervals.is_empty() || r.duration_secs == 0 {
+        return;
+    }
+    let unique_secs: u64 = r
+        .intervals
+        .iter()
+        .map(|i| i.end.saturating_sub(i.start))
+        .sum();
+    let threshold_80 = (r.duration_secs as f64 * 0.80) as u64;
+    if unique_secs < threshold_80 && r.watched_secs >= r.duration_secs.saturating_sub(3) {
+        r.watched_secs = unique_secs;
+        r.watch_pct = compute_watch_pct(unique_secs, r.duration_secs, false);
     }
 }
 
@@ -369,16 +388,6 @@ fn apply_meta_to_record(r: &mut AnimeSyncRecord, meta: &AnimeMeta) {
     if let Some(max_ep) = meta.max_synced_ep {
         if r.episode > 0 && r.episode <= max_ep && r.status == SyncStatus::Watching {
             r.status = SyncStatus::Synced;
-            if r.duration_secs > 0 {
-                r.watched_secs = r.watched_secs.max(r.duration_secs);
-                r.watch_pct = r.watch_pct.max(100.0);
-                if r.intervals.is_empty() {
-                    r.intervals = vec![crate::monitor::timeline_tracker::PlaybackInterval {
-                        start: 0,
-                        end: r.duration_secs,
-                    }];
-                }
-            }
         }
     }
 }

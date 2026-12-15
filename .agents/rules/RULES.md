@@ -15,8 +15,11 @@ Never edit any code files or execute destructive modifications without first exp
   Never assume code works without active verification. Unit tests (`test.ts`, `test.py`, `test.rs`, `pytest`, `cargo test`) alone are NOT enough—they test isolated logic in vitro and do not prove live runtime behavior. Before declaring any coding task, bug fix, or refactor complete, the agent MUST actively execute the 3-phase verification cycle (`skills/build-tooling/systematic-code-verification/`): static validation/compilation, test suite execution, and live runtime smoke testing of the real binary/script/CLI. The agent MUST display the verbatim terminal commands and actual output/exit codes proving what was verified. Never say "it should work", never make unproven assertions, and never ask the user to test what the agent can execute itself.
 - **Autonomous Release & CI/CD Self-Healing (Zero Permission-Seeking)**:
   Once a release is initiated or approved, the agent is 100% responsible for delivering a verified green pipeline. If GitHub Actions, compilation, or release workflows fail due to an error introduced during release/build, the agent MUST autonomously diagnose (`gh run view --log-failed`), fix the error, re-test, re-tag/re-push, and monitor until green.
-- **Stack-Aware Skill Bootstrap (Project Entry)**:
-  On first entering a project, run `karakuri ensure .` to install the generic guardrails plus only the language skills matching the detected stack (Rust, Python, Mobile, Shell). It is idempotent and safe to re-run at any time; never hand-copy skills between projects.
+- **Latest Rules & Skills First (Mandatory Project Entry)**:
+  Before planning or editing code in any project, always update rules and skills to the latest versions first:
+  1. Run `karakuri update` to update the `karakuri` binary and embedded rules/skills.
+  2. Run `karakuri ensure .` to install or refresh the generic guardrails and stack-matching skills (Rust, Python, Mobile, Shell) in the project; never hand-copy skills between projects.
+  3. Run `karakuri install -g -r -y` (and `karakuri install -p -r -y` if the project has local `AGENTS.md`/`GEMINI.md` rules) so stale rule files are replaced with the latest standards.
 
 ---
 
@@ -41,7 +44,7 @@ These skills and rules apply unconditionally to every interaction, task, and rep
   - **Milestone & Error Alerts**: Use `tayori done` upon completing multi-step workflows, and `tayori alert` for critical failures.
 - **Releases & Versioning** (`skills/build-tooling/git-release-craft/`):
   - **Mandatory Binary Release Trigger**: For any project producing compiled binaries or compile-time embedded assets (e.g. Rust, Go, C/C++), modifying code, dependencies, or embedded assets automatically mandates the complete release lifecycle (version bump, tag, release notes, publish, CI verification). Never stop at `git push` or leave binary users with stale distributions.
-  - **Release Workflow**: Mandatory Linux x86_64 GitHub Actions release workflow (`.github/workflows/release.yml`) for all compiled binary projects (`x86_64-unknown-linux-gnu`).
+  - **Release Workflow & CI Checks**: Mandatory Linux x86_64 GitHub Actions release workflow (`.github/workflows/release.yml`) for all compiled binary projects (`x86_64-unknown-linux-gnu`). On Rust projects, verify `.github/workflows/` runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test --all-targets`; add them if missing.
   - **Release Notes**: Aesthetic highlight format with icons and direct install commands.
   - **Autonomous Workflow Verification**: Actively track GitHub Actions CI/Release runs until green before declaring release complete. Autonomously diagnose and fix any pipeline failures in a closed self-healing loop without asking permission.
 - **Documentation & README Craft** (`skills/build-tooling/aesthetic-readme-craft/`):
@@ -55,9 +58,10 @@ These skills and rules apply unconditionally to every interaction, task, and rep
 Before writing, modifying, or refactoring code in any specific language or framework, the agent MUST explicitly consult and strictly adhere to that domain's skill:
 - **Rust Projects** (`skills/build-tooling/rust-clean-code/`):
   - **Hard Limits**: <400 lines/file (300 soft), <60 lines/fn (40 soft), max 4 parameters, max 3 nesting depth.
-  - **Zero Tolerance**: No `#[allow(dead_code)]`, no `unwrap()`/`expect()` in prod, no old `mod.rs` (use modern `foldername.rs`), 0 compiler/clippy warnings.
+  - **Zero Tolerance**: Zero warning suppressions (no `#[allow(...)]`, `#![allow(...)]`, `#[expect(...)]`, or `#![expect(...)]`), no `unwrap()`/`expect()` in prod, no old `mod.rs` (use modern `foldername.rs`), 0 compiler/clippy warnings.
   - **Role-Based Architecture**: `domain/`, `infra/`, `api/`.
   - **DRY & Idiomatic**: Centralize shared logic, use traits and guard clauses.
+  - **Low-Local-CPU Offloading**: Check `.github/workflows/` on Rust repos and add `fmt`/`clippy`/`test` CI steps if missing. Prefer `rbuild` (`--check`, `--clippy`, `--test`, `-i`) or GitHub Actions CI over heavy local `cargo` builds/tests, and pull released binaries from GitHub Releases when updating the local system binary.
 - **Python Projects** (`skills/build-tooling/python-clean-code/`):
   - **Tooling**: Exclusively managed via `uv` (no raw `pip`).
   - **Typing & Formatting**: 100% type annotations, automated `ruff check --fix`, import sorting (`isort`), and `ruff format` on every change.

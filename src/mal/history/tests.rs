@@ -220,9 +220,11 @@ fn test_reconcile_and_sort_episodes_from_start_to_finish() {
     assert_eq!(reconciled[2].episode, 7);
     assert_eq!(reconciled[3].episode, 8);
 
-    // Ep 5 should be reconciled as Synced because Ep 7 is Synced on MAL
+    // Ep 5 should be reconciled as Synced because Ep 7 is Synced on MAL,
+    // without fabricating 100% watched duration.
     assert_eq!(reconciled[0].status, SyncStatus::Synced);
-    assert_eq!(reconciled[0].watch_pct, 100.0);
+    assert_eq!(reconciled[0].watched_secs, 6);
+    assert!(reconciled[0].watch_pct < 1.0);
     assert_eq!(reconciled[0].mal_anime_id, Some(38474));
     assert_eq!(reconciled[0].mal_total_episodes, Some(13));
 
@@ -230,6 +232,24 @@ fn test_reconcile_and_sort_episodes_from_start_to_finish() {
     assert_eq!(reconciled[3].status, SyncStatus::Watching);
     assert_eq!(reconciled[3].mal_anime_id, Some(38474));
     assert_eq!(reconciled[3].mal_total_episodes, Some(13));
+}
+
+#[test]
+fn test_heals_previously_inflated_synced_record_from_intervals() {
+    use crate::monitor::timeline_tracker::PlaybackInterval;
+    let mut inflated = sample(1, 1451, 1451);
+    inflated.canonical_title = "K-ON!".into();
+    inflated.status = SyncStatus::Synced;
+    inflated.watch_pct = 100.0;
+    inflated.intervals = vec![
+        PlaybackInterval { start: 0, end: 11 },
+        PlaybackInterval { start: 24, end: 25 },
+    ];
+
+    let reconciled = AnimeSyncHistory::deduplicate(vec![inflated]);
+    assert_eq!(reconciled[0].status, SyncStatus::Synced);
+    assert_eq!(reconciled[0].watched_secs, 12);
+    assert!(reconciled[0].watch_pct < 1.0);
 }
 
 #[test]

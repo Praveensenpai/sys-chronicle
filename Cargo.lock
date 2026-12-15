@@ -1647,7 +1647,7 @@ dependencies = [
 
 [[package]]
 name = "sys-chronicle"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "anyhow",
  "base64",

@@ -235,7 +235,11 @@ fn build_sync_explanation(r: &AnimeSyncRecord) -> Vec<Line<'static>> {
                 "Episode {} recorded on your MyAnimeList account.",
                 r.episode
             ),
-            "• Your progress is fully synchronized.",
+            if r.watch_pct < 80.0 {
+                "• Synced via MAL progress (local mpv watch < 80%)."
+            } else {
+                "• Your progress is fully synchronized."
+            },
         ),
         SyncStatus::ThresholdMet => exp_lines(
             "⏳ 80% Threshold Reached",
