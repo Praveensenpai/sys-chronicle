@@ -126,12 +126,12 @@ karakuri ensure /path/to/project
 
 | Stack | Skills installed |
 | :--- | :--- |
-| **Generic** (always) | `aesthetic-readme-craft`, `git-release-craft`, `git-repo-craft`, `codebase-digest`, `systematic-code-verification`, `karakuri`, `unslop` |
-| **Rust** | `rust-clean-code` |
+| **Generic** (always) | `aesthetic-readme-craft`, `git-release-craft`, `git-repo-craft`, `codebase-digest`, `systematic-code-verification`, `karakuri`, `unslop`, `opendesignmd` |
+| **Rust** | `rust-clean-code`, `rbuild` |
 | **Python** | `python-clean-code`, `rust-style-python` |
-| **Mobile** | `compose-clean-code` |
+| **Mobile** | `compose-clean-code`, `android-app-testing` |
 | **Shell** | `bash-clean-code` |
-| **Optional** (never auto-selected) | `tayori`, `kuroko`, `cli-builder`, `frontend-design`, `web-design-guidelines`, `tui-design` |
+| **Optional** (never auto-selected) | `tayori`, `kuroko`, `telegram-bot`, `cli-builder`, `frontend-design`, `web-design-guidelines`, `tui-design`, `xerj` |
 
 Generic guardrails are always included. Python projects receive both `python-clean-code` and `rust-style-python`.
 
@@ -164,11 +164,11 @@ Before ending a coding iteration:
 3. Re-run `karakuri audit .` until terminal output proves:
    `✔ All clean-code rules and documentation standards satisfied!`.
 
-### Workflow B: Mandatory Semantic Index Update Loop
-At the end of any iteration touching source code:
-1. Run `karakuri digest .`.
-2. Verify that `CODEBASE.md` is updated with new modules and signatures.
-3. Commit `CODEBASE.md` alongside code changes in the same atomic commit.
+### Workflow B: Mandatory Doc & Semantic Index Update Loop
+At the end of any iteration touching source code, CLI commands, features, or workflows:
+1. Run `karakuri digest .` to update `CODEBASE.md` with new modules and signatures.
+2. Update `README.md` and any affected `.md` files (`SKILL.md`, `DESIGN.md`) to reflect user-facing changes.
+3. Commit `CODEBASE.md` and updated `.md` files alongside code changes in the same atomic commit.
 
 ### Workflow C: Project Entry Bootstrap
 On first entering a repository, follow the **Agent Validation Loop** in §2.5:

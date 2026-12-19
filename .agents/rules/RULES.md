@@ -20,6 +20,10 @@ Never edit any code files or execute destructive modifications without first exp
   1. Run `karakuri update` to update the `karakuri` binary and embedded rules/skills.
   2. Run `karakuri ensure .` to install or refresh the generic guardrails and stack-matching skills (Rust, Python, Mobile, Shell) in the project; never hand-copy skills between projects.
   3. Run `karakuri install -g -r -y` (and `karakuri install -p -r -y` if the project has local `AGENTS.md`/`GEMINI.md` rules) so stale rule files are replaced with the latest standards.
+- **Mandatory Doc & Index Sync (Before Completion, Commit, or Release)**:
+  Never finish a task, commit, or tag a release with stale documentation. Whenever code, commands, flags, features, config, or workflows change:
+  1. Run `karakuri digest .` (or update `CODEBASE.md` manually for non-Rust stacks) so modules, types, and signatures match.
+  2. Update `README.md` (features, usage, install, screenshots/showcase) and any other affected `.md` files (`SKILL.md`, `DESIGN.md`, changelog/docs).
 
 ---
 
@@ -34,10 +38,10 @@ These skills and rules apply unconditionally to every interaction, task, and rep
   - **Evidence-Based Proof**: Present literal terminal command output and exit codes showing what was verified before declaring task completion.
 - **AI Codebase Index** (`skills/build-tooling/codebase-digest/`):
   - **Living Semantic Index**: Mandatory AI-first `CODEBASE.md` maintained in the root of the project with zero fluff, dense symbol skeletons, and module dependencies.
-  - **Iterative Auto-Update**: At the end of every turn/iteration involving file additions, deletions, renames, or signature modifications, `CODEBASE.md` must be updated before finishing the task.
+  - **Iterative Auto-Update**: Run `karakuri digest .` (or update `CODEBASE.md`) alongside `README.md` and affected `.md` docs at the end of every iteration where code, CLI commands, flags, or files change.
 - **Writing & Prose** (`skills/writing/unslop/`):
   - **AI Tell Removal**: Strip all AI vocabulary (delve, crucial, fostering, pivotal, vibrant, tapestry, testament, underscore, etc.), sycophantic phrases, em-dash overuse, boldface overuse, and filler phrases from every response, comment, commit message, and doc.
-  - **Karakuri Emoji Exception**: Emojis are allowed in README headings and feature bullet lists (required by `aesthetic-readme-craft`). Remove emojis from code comments, commit messages, and inline prose only.
+  - **Zero Decorative Emojis**: Remove emojis from READMEs, code comments, commit messages, and inline prose. Use crisp SVG icons and Shields.io icon buttons in READMEs instead.
   - **Direct Communication**: No "I hope this helps!", "Of course!", "Great question!", or hedging chains. Respond directly.
 - **Mobile Notifications & Approvals** (`skills/ai-agents/tayori/`):
   - **Mandatory Interactive Approval**: When requesting human approval via Tayori, strictly run `tayori ask -i "<question>"`. Fire-and-forget `tayori ask` without `-i` is strictly prohibited because it exits immediately without waiting for human confirmation.
@@ -45,11 +49,11 @@ These skills and rules apply unconditionally to every interaction, task, and rep
 - **Releases & Versioning** (`skills/build-tooling/git-release-craft/`):
   - **Mandatory Binary Release Trigger**: For any project producing compiled binaries or compile-time embedded assets (e.g. Rust, Go, C/C++), modifying code, dependencies, or embedded assets automatically mandates the complete release lifecycle (version bump, tag, release notes, publish, CI verification). Never stop at `git push` or leave binary users with stale distributions.
   - **Release Workflow & CI Checks**: Mandatory Linux x86_64 GitHub Actions release workflow (`.github/workflows/release.yml`) for all compiled binary projects (`x86_64-unknown-linux-gnu`). On Rust projects, verify `.github/workflows/` runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test --all-targets`; add them if missing.
-  - **Release Notes**: Aesthetic highlight format with icons and direct install commands.
+  - **Release Notes**: Minimal, plain-language highlights with direct install commands (zero decorative emojis).
   - **Autonomous Workflow Verification**: Actively track GitHub Actions CI/Release runs until green before declaring release complete. Autonomously diagnose and fix any pipeline failures in a closed self-healing loop without asking permission.
 - **Documentation & README Craft** (`skills/build-tooling/aesthetic-readme-craft/`):
-  - **Visual Identity**: Thematic emoji + title, bold value proposition, cohesive Shields.io badges (flat-square/for-the-badge).
-  - **Show, Don't Just Tell**: Mandatory visual diagram (ASCII box flow or Mermaid chart), `🪄 One-Liner Magic` installer, and emoji-categorized feature matrix.
+  - **Icons & Buttons**: Crisp SVG icons + title, 1–2 sentence plain summary, and clickable Shields.io icon/image buttons instead of plain links or Unicode emojis.
+  - **Minimal & Non-Dev-Friendly**: Clean, user-facing copy, clickable Download/Install buttons, 1-liner installer, and short plain-language feature list (no ASCII/Mermaid architecture diagrams or internal jargon).
 - **Repository Management** (`skills/build-tooling/git-repo-craft/`):
   - **Descriptions**: Minimal yet meaningful (<90 chars), zero filler words, no redundant repo name prefix.
   - **Topics & Verification**: Mandatory 4–8 curated kebab-case topics across domain, language, purpose, and ecosystem, verified via `gh repo view`.
@@ -82,9 +86,14 @@ Before writing, modifying, or refactoring code in any specific language or frame
   - Use `karakuri digest .` to synchronize `CODEBASE.md`.
   - Use `karakuri sync` to ensure cross-agent skill parity.
 - **Telegram Bot Management** (`skills/ai-agents/kuroko/`):
-  - Declarative bot fleets, commands, bios, and BotFather sync via `kuroko`.
+  - Declarative bot fleets, commands, bios, BotFather sync, and channels/groups (`create`/`list`/`delete`/`promote`/`demote`/`add`/`remove`) via `kuroko`.
+- **Telegram Bot Development** (`skills/ai-agents/telegram-bot/`):
+  - Prefer Rust (`teloxide`/`grammers`) or Go (`telebot`/`gotd`) over Python; use MTProto for large files (>20 MB download / >50 MB upload), HTML/MarkdownV2 escaping, and `kuroko` command sync.
 - **CLI Tool Development** (`skills/build-tooling/cli-builder/`):
   - Non-interactive commands, stable `--help` and `--json` contracts, idempotent operations, `--dry-run` previews, POSIX exit codes.
+- **App & Web UI Design System** (`skills/web-dev/opendesignmd/`):
+  - **Ask & Pin Before Building UI**: Before creating or editing any app or web UI, check for `./DESIGN.md` or `./.agents/skills/app-design/SKILL.md`. If missing, fetch `https://opendesignmd.com/api/designs.json`, recommend matching styles and ask the user to choose, then pin `https://opendesignmd.com/designs/<slug>/DESIGN.md` to `./DESIGN.md` and `./.agents/skills/app-design/SKILL.md`.
+  - **Zero Hallucination**: Follow only the pinned tokens (colors, fonts, spacing, radii, components) across all screens and future changes.
 - **Frontend & Web UI Design** (`skills/web-dev/frontend-design/` & `skills/web-dev/web-design-guidelines/`):
   - Opinionated visual identity, bespoke color/typography tokens, zero generic AI-slop templates, WCAG 2.2 accessibility, responsive layouts.
 - **Terminal User Interface (TUI) Design** (`skills/tui-dev/tui-design/`):
