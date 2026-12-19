@@ -123,6 +123,8 @@ sys-chronicle status
 | **`s`** / **`Enter`** | **Sync Anime / Sort** | On Anime tab: manual sync to MAL. On Live tab: toggle RAM/CPU sort |
 | **`f`** | **Force Sync Anime** | On Anime tab: opens confirmation modal to force overwrite MAL when MAL is ahead |
 | **`m`** | **Map Folder to MAL** | On Anime tab: opens MAL search picker to bind the selected file's folder to a specific MAL entry |
+| **`d`** / **`Delete`** | **Remove History** | On Anime tab: opens confirmation modal to remove the selected entry (or entire show/folder with `a`) from local history |
+| **`l`** / **`Enter`** | **Load More** | On Anime tab: list starts at 50 entries; press `l` (or `Enter` on the `+ Load more` row) to load 50 more |
 | **`g`** | **Group Sessions** | On Anime tab: cycle temporal grouping (**`Day`** ➔ **`Week`** ➔ **`Month`** ➔ **`Flat`**) |
 | **`r`** | **Refresh Anime** | On Anime tab: reloads playback history from disk |
 | **`o`** | **Toggle Sort Order** | Toggle sorting order (**`Descending ↓`** ↔ **`Ascending ↑`**) |
@@ -152,6 +154,11 @@ sys-chronicle daemon --interval 5
 
 # Install & enable systemd user service
 sys-chronicle install-service
+
+# Check for or install updates from GitHub Releases (also updates sys-chronicle-mal)
+sys-chronicle update --check
+sys-chronicle update
+sys-chronicle update --force
 ```
 
 ---

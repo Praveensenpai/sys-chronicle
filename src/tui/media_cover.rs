@@ -68,6 +68,12 @@ impl CoverCache {
         render_placeholder(f, area, is_fetching);
     }
 
+    pub fn reset_rendered(&mut self) {
+        if self.last_rendered_key.take().is_some() && is_kitty_terminal() {
+            clear_kitty_graphics();
+        }
+    }
+
     fn render_kitty_cover(&mut self, f: &mut Frame, area: Rect, path: &Path) {
         let key = format!("{}:{}:{}", path.display(), area.width, area.height);
         if self.last_rendered_key.as_deref() != Some(&key) {

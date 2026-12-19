@@ -337,13 +337,13 @@ fn render_status_footer(f: &mut Frame, area: Rect, state: &MediaTabState) {
             ))
         } else {
             Line::from(Span::styled(
-                "[s/Enter] Sync   [f] Force Sync   [r] Refresh",
+                "[s/Enter] Sync  [f] Force  [d] Remove  [l] Load More  [r] Refresh",
                 Style::default().fg(Color::DarkGray),
             ))
         }
     } else {
         Line::from(Span::styled(
-            "[s/Enter] Sync   [f] Force Sync   [r] Refresh",
+            "[s/Enter] Sync  [f] Force  [d] Remove  [l] Load More  [r] Refresh",
             Style::default().fg(Color::DarkGray),
         ))
     };
@@ -357,7 +357,17 @@ pub fn render_anime_inspector(f: &mut Frame, area: Rect, state: &mut MediaTabSta
         .border_style(Style::default().fg(Color::Magenta));
 
     let Some(r) = state.selected_record().cloned() else {
-        let empty = Paragraph::new("  Select an anime to inspect").block(block);
+        let msg = if state.is_load_more_selected() {
+            format!(
+                "  Showing {} of {} entries.\n\n  Press Enter or 'l' to load the next {} entries.",
+                state.visible_count(),
+                state.records.len(),
+                state.remaining_count().min(super::media_tab::PAGE_SIZE),
+            )
+        } else {
+            "  Select an anime to inspect".to_string()
+        };
+        let empty = Paragraph::new(msg).block(block);
         f.render_widget(empty, area);
         return;
     };

@@ -902,7 +902,11 @@ pub fn run_status_tui() -> Result<()> {
                     Span::styled("f", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
                     Span::styled(" force sync (override MAL) | ", Style::default().fg(Color::DarkGray)),
                     Span::styled("m", Style::default().fg(Color::LightMagenta).add_modifier(Modifier::BOLD)),
-                    Span::styled(" map folder | ", Style::default().fg(Color::DarkGray)),
+                    Span::styled(" map | ", Style::default().fg(Color::DarkGray)),
+                    Span::styled("d", Style::default().fg(Color::Red).add_modifier(Modifier::BOLD)),
+                    Span::styled(" remove | ", Style::default().fg(Color::DarkGray)),
+                    Span::styled("l", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
+                    Span::styled(" more | ", Style::default().fg(Color::DarkGray)),
                     Span::styled("r", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
                     Span::styled(" refresh | ", Style::default().fg(Color::DarkGray)),
                     Span::styled("g", Style::default().fg(Color::Magenta).add_modifier(Modifier::BOLD)),
@@ -1450,6 +1454,28 @@ pub fn run_status_tui() -> Result<()> {
                         continue;
                     }
 
+                    if media_tab_state.confirming_delete {
+                        match key.code {
+                            KeyCode::Char('y')
+                            | KeyCode::Char('Y')
+                            | KeyCode::Char('d')
+                            | KeyCode::Char('D')
+                            | KeyCode::Enter => {
+                                media_tab_state.delete_selected(false);
+                            }
+                            KeyCode::Char('a') | KeyCode::Char('A') => {
+                                if media_tab_state.selected_group_count() > 1 {
+                                    media_tab_state.delete_selected(true);
+                                }
+                            }
+                            KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => {
+                                media_tab_state.cancel_delete();
+                            }
+                            _ => {}
+                        }
+                        continue;
+                    }
+
                     match key.code {
                         KeyCode::Char('q') => break,
                         KeyCode::Tab => {
@@ -1461,6 +1487,15 @@ pub fn run_status_tui() -> Result<()> {
                         }
                         KeyCode::Up | KeyCode::Char('k') => {
                             media_tab_state.select_prev();
+                        }
+                        KeyCode::Enter if media_tab_state.is_load_more_selected() => {
+                            media_tab_state.load_more();
+                        }
+                        KeyCode::Char('l') | KeyCode::Char('L') => {
+                            media_tab_state.load_more();
+                        }
+                        KeyCode::Char('d') | KeyCode::Char('D') | KeyCode::Delete => {
+                            media_tab_state.request_delete();
                         }
                         KeyCode::Char('s') | KeyCode::Char('S') | KeyCode::Enter => {
                             media_tab_state.trigger_sync(false);

@@ -201,11 +201,11 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   async fn sync_media_with_options (raw_media : & str , duration_secs : u64 , watched_secs : u64 , force : bool ,) -> Result < Option < AnimeSyncRecord > >
   ```
 
-### `src/mal/history/tests.rs` (Role: general, Lines: 383)
+### `src/mal/history/tests.rs` (Role: general, Lines: 427)
 - **Responsibility**: Core general logic in src/mal/history/tests.rs
 - **Imports**: use super :: * 
 
-### `src/mal/history.rs` (Role: general, Lines: 649)
+### `src/mal/history.rs` (Role: general, Lines: 715)
 - **Responsibility**: Core general logic in src/mal/history.rs
 - **Imports**: use anyhow :: { Context , Result } , use chrono :: Local , use serde :: { Deserialize , Serialize } , use std :: fs :: { create_dir_all , OpenOptions } , use std :: io :: Write , use std :: path :: PathBuf , use crate :: monitor :: PlaybackInterval 
 - **Types & Enums**:
@@ -218,6 +218,9 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Public Functions & Signatures**:
   ```rust
   fn badge (& self) -> (& 'static str , ratatui :: style :: Color)
+  fn count_group_matches (records : & [AnimeSyncRecord] , target : & AnimeSyncRecord) -> usize
+  fn remove_record (target : & AnimeSyncRecord) -> Result < usize >
+  fn remove_group (target : & AnimeSyncRecord) -> Result < usize >
   fn storage_path () -> PathBuf
   fn deduplicate (mut records : Vec < AnimeSyncRecord >) -> Vec < AnimeSyncRecord >
   fn load_all () -> Result < Vec < AnimeSyncRecord > >
@@ -441,7 +444,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn install_user_service () -> Result < () >
   ```
 
-### `src/tui/media_cover.rs` (Role: tui, Lines: 379)
+### `src/tui/media_cover.rs` (Role: tui, Lines: 385)
 - **Responsibility**: Core tui logic in src/tui/media_cover.rs
 - **Imports**: use ratatui :: { layout :: { Alignment , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , Paragraph } , Frame , } , use sha2 :: { Digest , Sha256 } , use std :: collections :: { HashMap , HashSet } , use std :: path :: { Path , PathBuf } , use std :: sync :: { Arc , Mutex } , use super :: media_kitty :: { clear_kitty_graphics , compute_portrait_cells , is_kitty_terminal , transmit_kitty_image , } , use crate :: mal :: history :: AnimeSyncRecord 
 - **Types & Enums**:
@@ -452,6 +455,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   ```rust
   fn new () -> Self
   fn render (& mut self , f : & mut Frame , area : Rect , record : & AnimeSyncRecord)
+  fn reset_rendered (& mut self)
   ```
 
 ### `src/tui/media_inspector/format.rs` (Role: tui, Lines: 84)
@@ -466,7 +470,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn truncate_footer_message (msg : & str , max_width : usize) -> String
   ```
 
-### `src/tui/media_inspector.rs` (Role: tui, Lines: 400)
+### `src/tui/media_inspector.rs` (Role: tui, Lines: 410)
 - **Responsibility**: Core tui logic in src/tui/media_inspector.rs
 - **Imports**: use ratatui :: { layout :: { Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , Gauge , Paragraph , Wrap } , Frame , } , pub use format :: { clean_display_title , format_display_filename , format_display_folder , format_time , truncate_footer_message , } , use super :: media_tab :: MediaTabState , use crate :: mal :: history :: AnimeSyncRecord , use crate :: mal :: SyncStatus 
 - **Public Functions & Signatures**:
@@ -486,12 +490,13 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn transmit_kitty_image (path : & Path , area : Rect ,) -> Result < () , Box < dyn std :: error :: Error + Send + Sync > >
   ```
 
-### `src/tui/media_modal.rs` (Role: tui, Lines: 90)
+### `src/tui/media_modal.rs` (Role: tui, Lines: 162)
 - **Responsibility**: Core tui logic in src/tui/media_modal.rs
 - **Imports**: use ratatui :: { layout :: { Alignment , Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , Clear , Paragraph } , Frame , } , use super :: media_tab :: MediaTabState , use crate :: mal :: SyncStatus 
 - **Public Functions & Signatures**:
   ```rust
   fn render_force_sync_modal (f : & mut Frame , area : Rect , state : & MediaTabState)
+  fn render_delete_modal (f : & mut Frame , area : Rect , state : & MediaTabState)
   ```
 
 ### `src/tui/media_picker.rs` (Role: tui, Lines: 470)
@@ -518,13 +523,13 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn render_media_picker (f : & mut Frame , area : Rect , state : & MediaPickerState)
   ```
 
-### `src/tui/media_tab/tests.rs` (Role: tui, Lines: 306)
+### `src/tui/media_tab/tests.rs` (Role: tui, Lines: 389)
 - **Responsibility**: Core tui logic in src/tui/media_tab/tests.rs
 - **Imports**: use super :: * 
 
-### `src/tui/media_tab.rs` (Role: tui, Lines: 452)
+### `src/tui/media_tab.rs` (Role: tui, Lines: 616)
 - **Responsibility**: Core tui logic in src/tui/media_tab.rs
-- **Imports**: use chrono :: { Datelike , Local , NaiveDate , NaiveDateTime } , use ratatui :: { layout :: { Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , List , ListItem , ListState , Paragraph } , Frame , } , use std :: collections :: HashMap , use std :: time :: Instant , use super :: media_inspector :: render_anime_inspector , use super :: media_modal :: render_force_sync_modal , use crate :: mal :: { AnimeSyncHistory , AnimeSyncRecord , MalHandler , SyncStatus } 
+- **Imports**: use chrono :: { Datelike , Local , NaiveDate , NaiveDateTime } , use ratatui :: { layout :: { Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , List , ListItem , ListState , Paragraph } , Frame , } , use std :: collections :: HashMap , use std :: time :: Instant , use super :: media_inspector :: render_anime_inspector , use super :: media_modal :: { render_delete_modal , render_force_sync_modal } , use crate :: mal :: { AnimeSyncHistory , AnimeSyncRecord , MalHandler , SyncStatus } 
 - **Types & Enums**:
   ```rust
   pub enum GroupMode
@@ -535,18 +540,27 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn next (self) -> Self
   fn label (self) -> & 'static str
   fn new () -> Self
+  fn visible_count (& self) -> usize
+  fn remaining_count (& self) -> usize
+  fn has_more (& self) -> bool
+  fn is_load_more_selected (& self) -> bool
+  fn load_more (& mut self)
   fn tick (& mut self)
   fn refresh (& mut self)
   fn cycle_group_mode (& mut self)
   fn select_next (& mut self)
   fn select_prev (& mut self)
   fn selected_record (& self) -> Option < & AnimeSyncRecord >
+  fn selected_group_count (& self) -> usize
+  fn request_delete (& mut self)
+  fn cancel_delete (& mut self)
+  fn delete_selected (& mut self , remove_all_in_group : bool)
   fn set_status (& mut self , msg : String)
   fn trigger_sync (& mut self , force : bool)
   fn render_media_tab (f : & mut Frame , area : Rect , state : & mut MediaTabState)
   ```
 
-### `src/tui.rs` (Role: tui, Lines: 1629)
+### `src/tui.rs` (Role: tui, Lines: 1664)
 - **Responsibility**: Core tui logic in src/tui.rs
 - **Imports**: use anyhow :: Result , use chrono :: { DateTime , Local } , use crossterm :: { event :: { self , Event , KeyCode , KeyModifiers } , execute , terminal :: { disable_raw_mode , enable_raw_mode , EnterAlternateScreen , LeaveAlternateScreen } , } , use ratatui :: { backend :: CrosstermBackend , layout :: { Alignment , Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , Clear , Gauge , List , ListItem , ListState , Paragraph , Wrap } , Terminal , } , use std :: collections :: BTreeMap , use std :: io :: stdout , use std :: process :: { Command , Stdio } , use std :: time :: { Duration , Instant } , use sysinfo :: { Disks , System } , use crate :: exporter :: generate_ai_report , use crate :: logger :: { ActivityEvent , LogWriter } , use crate :: monitor :: metrics :: AppDetail , use crate :: monitor :: { MetricsMonitor , PowerMonitor , WindowMonitor } , use media_picker :: { render_media_picker , MediaPickerState } , use media_tab :: { render_media_tab , MediaTabState } 
 - **Public Functions & Signatures**:

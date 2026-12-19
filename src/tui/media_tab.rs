@@ -10,11 +10,12 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use super::media_inspector::render_anime_inspector;
-use super::media_modal::render_force_sync_modal;
+use super::media_modal::{render_delete_modal, render_force_sync_modal};
 use crate::mal::{AnimeSyncHistory, AnimeSyncRecord, MalHandler, SyncStatus};
 
 const TIMESTAMP_FMT: &str = "%Y-%m-%d %H:%M:%S";
 const TITLE_COL_WIDTH: usize = 22;
+pub const PAGE_SIZE: usize = 50;
 
 /// Temporal bucket used to group watching sessions in the anime list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,17 +46,20 @@ impl GroupMode {
     }
 }
 
-/// A rendered list entry: either a non-selectable group header or a record index.
+/// A rendered list entry: either a non-selectable group header, a record index, or Load More.
 enum MediaRow {
     Header(String),
     Record(usize),
+    LoadMore(usize),
 }
 
 pub struct MediaTabState {
     pub records: Vec<AnimeSyncRecord>,
     pub selected_index: usize,
+    pub visible_limit: usize,
     pub status_message: Option<(String, Instant)>,
     pub confirming_force_sync: bool,
+    pub confirming_delete: bool,
     pub list_state: ListState,
     pub group_mode: GroupMode,
     pub cover_cache: super::media_cover::CoverCache,
@@ -72,13 +76,68 @@ impl MediaTabState {
         Self {
             records,
             selected_index: 0,
+            visible_limit: PAGE_SIZE,
             status_message: None,
             confirming_force_sync: false,
+            confirming_delete: false,
             list_state,
             group_mode: GroupMode::Day,
             cover_cache: super::media_cover::CoverCache::new(),
             sync_rx: None,
         }
+    }
+
+    pub fn visible_count(&self) -> usize {
+        self.records.len().min(self.visible_limit)
+    }
+
+    pub fn remaining_count(&self) -> usize {
+        self.records.len().saturating_sub(self.visible_limit)
+    }
+
+    pub fn has_more(&self) -> bool {
+        self.remaining_count() > 0
+    }
+
+    pub fn is_load_more_selected(&self) -> bool {
+        self.has_more() && self.selected_index == self.visible_count()
+    }
+
+    fn selectable_count(&self) -> usize {
+        self.visible_count() + usize::from(self.has_more())
+    }
+
+    fn clamp_selection(&mut self) {
+        let total_selectable = self.selectable_count();
+        if total_selectable == 0 {
+            self.selected_index = 0;
+            self.list_state.select(None);
+        } else {
+            self.selected_index = self.selected_index.min(total_selectable - 1);
+            self.list_state.select(Some(self.selected_index));
+        }
+    }
+
+    pub fn load_more(&mut self) {
+        if !self.has_more() {
+            self.set_status(format!(
+                "All {} entries are already shown.",
+                self.records.len()
+            ));
+            return;
+        }
+        let prev_visible = self.visible_count();
+        self.visible_limit = self.visible_limit.saturating_add(PAGE_SIZE);
+        let new_visible = self.visible_count();
+        if self.selected_index == prev_visible && new_visible > prev_visible {
+            self.selected_index = prev_visible;
+        }
+        self.clamp_selection();
+        let added = new_visible.saturating_sub(prev_visible);
+        self.set_status(format!(
+            "Loaded {added} more ({new_visible}/{} shown).",
+            self.records.len()
+        ));
     }
 
     pub fn tick(&mut self) {
@@ -96,13 +155,11 @@ impl MediaTabState {
 
     pub fn refresh(&mut self) {
         self.records = AnimeSyncHistory::load_all().unwrap_or_default();
+        self.visible_limit = self.visible_limit.max(PAGE_SIZE);
         if self.records.is_empty() {
-            self.selected_index = 0;
-            self.list_state.select(None);
-        } else {
-            self.selected_index = self.selected_index.min(self.records.len() - 1);
-            self.list_state.select(Some(self.selected_index));
+            self.cover_cache.reset_rendered();
         }
+        self.clamp_selection();
     }
 
     pub fn cycle_group_mode(&mut self) {
@@ -114,31 +171,99 @@ impl MediaTabState {
     }
 
     pub fn select_next(&mut self) {
-        if self.records.is_empty() {
+        let count = self.selectable_count();
+        if count == 0 {
             return;
         }
-        if self.selected_index + 1 < self.records.len() {
+        if self.selected_index + 1 < count {
             self.selected_index += 1;
         } else {
             self.selected_index = 0;
+        }
+        if self.is_load_more_selected() {
+            self.cover_cache.reset_rendered();
         }
         self.list_state.select(Some(self.selected_index));
     }
 
     pub fn select_prev(&mut self) {
-        if self.records.is_empty() {
+        let count = self.selectable_count();
+        if count == 0 {
             return;
         }
         if self.selected_index > 0 {
             self.selected_index -= 1;
         } else {
-            self.selected_index = self.records.len() - 1;
+            self.selected_index = count - 1;
+        }
+        if self.is_load_more_selected() {
+            self.cover_cache.reset_rendered();
         }
         self.list_state.select(Some(self.selected_index));
     }
 
     pub fn selected_record(&self) -> Option<&AnimeSyncRecord> {
+        if self.selected_index >= self.visible_count() {
+            return None;
+        }
         self.records.get(self.selected_index)
+    }
+
+    pub fn selected_group_count(&self) -> usize {
+        self.selected_record()
+            .map(|r| AnimeSyncHistory::count_group_matches(&self.records, r))
+            .unwrap_or(0)
+    }
+
+    pub fn request_delete(&mut self) {
+        if self.selected_record().is_some() {
+            self.confirming_delete = true;
+        } else {
+            self.set_status("No anime entry selected to remove.".into());
+        }
+    }
+
+    pub fn cancel_delete(&mut self) {
+        self.confirming_delete = false;
+    }
+
+    pub fn delete_selected(&mut self, remove_all_in_group: bool) {
+        self.confirming_delete = false;
+        let Some(record) = self.selected_record().cloned() else {
+            self.set_status("No anime entry selected to remove.".into());
+            return;
+        };
+
+        let result = if remove_all_in_group {
+            AnimeSyncHistory::remove_group(&record)
+        } else {
+            AnimeSyncHistory::remove_record(&record)
+        };
+
+        match result {
+            Ok(removed) if removed > 0 => {
+                self.cover_cache.reset_rendered();
+                self.refresh();
+                let title = record
+                    .mal_title
+                    .as_deref()
+                    .unwrap_or(&record.canonical_title);
+                let clean = super::media_inspector::clean_display_title(title);
+                let label = if removed == 1 {
+                    format!("✔ Removed \"{clean}\" from history.")
+                } else {
+                    format!("✔ Removed {removed} entries for \"{clean}\" from history.")
+                };
+                self.set_status(label);
+            }
+            Ok(_) => {
+                self.refresh();
+                self.set_status("Entry was already removed from history.".into());
+            }
+            Err(err) => {
+                self.set_status(format!("✖ Failed to remove history: {err}"));
+            }
+        }
     }
 
     pub fn set_status(&mut self, msg: String) {
@@ -369,6 +494,20 @@ fn record_item(record: &AnimeSyncRecord, index: usize, is_sel: bool) -> ListItem
     ]))
 }
 
+fn load_more_item(remaining: usize, is_sel: bool) -> ListItem<'static> {
+    let cursor = if is_sel { "► " } else { "  " };
+    let hint = if is_sel { "[Enter / l]" } else { "[l]" };
+    let fg = if is_sel { Color::Yellow } else { Color::Cyan };
+    ListItem::new(Line::from(vec![
+        Span::styled(cursor, Style::default().fg(fg)),
+        Span::styled(
+            format!("+ Load more ({remaining} remaining) "),
+            Style::default().fg(fg).add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(hint, Style::default().fg(Color::DarkGray)),
+    ]))
+}
+
 fn render_empty_media(f: &mut Frame, area: Rect, block: Block<'_>) {
     let empty_msg = Paragraph::new(vec![
         Line::from(""),
@@ -401,13 +540,23 @@ pub fn render_media_tab(f: &mut Frame, area: Rect, state: &mut MediaTabState) {
 
     if state.confirming_force_sync {
         render_force_sync_modal(f, area, state);
+    } else if state.confirming_delete {
+        render_delete_modal(f, area, state);
     }
 }
 
 fn render_anime_list(f: &mut Frame, area: Rect, state: &mut MediaTabState) {
+    let visible = state.visible_count();
+    let total = state.records.len();
+    let remaining = state.remaining_count();
+    let count_label = if remaining > 0 {
+        format!("{visible}/{total}")
+    } else {
+        format!("{total}")
+    };
     let block = Block::default()
         .title(format!(
-            " 🎬 Anime & Media Chronicle [Group: {} (g)] ",
+            " 🎬 Anime & Media Chronicle ({count_label}) [Group: {} (g)] ",
             state.group_mode.label()
         ))
         .borders(Borders::ALL)
@@ -418,7 +567,15 @@ fn render_anime_list(f: &mut Frame, area: Rect, state: &mut MediaTabState) {
         return;
     }
 
-    let rows = build_rows(&state.records, state.group_mode, Local::now().date_naive());
+    let mut rows = build_rows(
+        &state.records[..visible],
+        state.group_mode,
+        Local::now().date_naive(),
+    );
+    if remaining > 0 {
+        rows.push(MediaRow::LoadMore(remaining));
+    }
+
     let mut items: Vec<ListItem> = Vec::with_capacity(rows.len());
     let mut selected_row = None;
 
@@ -435,6 +592,13 @@ fn render_anime_list(f: &mut Frame, area: Rect, state: &mut MediaTabState) {
                     *record_index,
                     is_sel,
                 ));
+            }
+            MediaRow::LoadMore(rem) => {
+                let is_sel = state.is_load_more_selected();
+                if is_sel {
+                    selected_row = Some(row_index);
+                }
+                items.push(load_more_item(*rem, is_sel));
             }
         }
     }

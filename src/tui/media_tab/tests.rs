@@ -27,7 +27,7 @@ fn record_indices(rows: &[MediaRow]) -> Vec<usize> {
     rows.iter()
         .filter_map(|row| match row {
             MediaRow::Record(index) => Some(*index),
-            MediaRow::Header(_) => None,
+            MediaRow::Header(_) | MediaRow::LoadMore(_) => None,
         })
         .collect()
 }
@@ -36,7 +36,7 @@ fn header_labels(rows: &[MediaRow]) -> Vec<String> {
     rows.iter()
         .filter_map(|row| match row {
             MediaRow::Header(label) => Some(label.clone()),
-            MediaRow::Record(_) => None,
+            MediaRow::Record(_) | MediaRow::LoadMore(_) => None,
         })
         .collect()
 }
@@ -178,12 +178,16 @@ fn unknown_timestamp_falls_back_to_unknown_date() {
 
 fn state_with(records: Vec<AnimeSyncRecord>, mode: GroupMode) -> MediaTabState {
     let mut list_state = ListState::default();
-    list_state.select(Some(0));
+    if !records.is_empty() {
+        list_state.select(Some(0));
+    }
     MediaTabState {
         records,
         selected_index: 0,
+        visible_limit: PAGE_SIZE,
         status_message: None,
         confirming_force_sync: false,
+        confirming_delete: false,
         list_state,
         group_mode: mode,
         cover_cache: super::super::media_cover::CoverCache::new(),
@@ -303,4 +307,83 @@ fn test_format_display_folder_and_filename() {
     assert_eq!(truncated.chars().count(), 20);
     assert!(truncated.ends_with('…'));
     assert!(!truncated.contains("..."));
+}
+
+#[test]
+fn pagination_caps_at_50_and_load_more_expands() {
+    use ratatui::{backend::TestBackend, Terminal};
+
+    let records: Vec<AnimeSyncRecord> = (0..120)
+        .map(|i| rec(&format!("Show {i:03}"), 1, "2026-10-15 10:00:00"))
+        .collect();
+    let mut state = state_with(records, GroupMode::Flat);
+
+    assert_eq!(state.visible_count(), 50);
+    assert_eq!(state.remaining_count(), 70);
+    assert!(state.has_more());
+
+    // Wrapping backwards from index 0 lands on the Load more row.
+    state.select_prev();
+    assert!(state.is_load_more_selected());
+    assert!(state.selected_record().is_none());
+
+    let backend = TestBackend::new(140, 35);
+    let mut terminal = Terminal::new(backend).expect("terminal");
+    terminal
+        .draw(|f| render_media_tab(f, f.size(), &mut state))
+        .expect("draw");
+    let content = (0..terminal.backend().buffer().area.height)
+        .map(|y| {
+            (0..terminal.backend().buffer().area.width)
+                .map(|x| terminal.backend().buffer().get(x, y).symbol())
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(content.contains("50/120"));
+    assert!(content.contains("Load more (70 remaining)"));
+
+    // Expanding from Load more lands on the first newly visible record.
+    state.load_more();
+    assert_eq!(state.visible_count(), 100);
+    assert_eq!(state.remaining_count(), 20);
+    assert_eq!(state.selected_index, 50);
+    assert!(!state.is_load_more_selected());
+
+    // Second expansion shows all entries and hides Load more.
+    state.load_more();
+    assert_eq!(state.visible_count(), 120);
+    assert!(!state.has_more());
+}
+
+#[test]
+fn render_delete_modal_shows_single_and_group_actions() {
+    use ratatui::{backend::TestBackend, Terminal};
+
+    let mut r1 = rec("Private", 0, "2026-10-15 10:00:00");
+    r1.path = Some("/media/Private/clip1.mp4".into());
+    let mut r2 = rec("Private", 0, "2026-10-15 10:05:00");
+    r2.raw_title = "clip2.mp4".into();
+    r2.path = Some("/media/Private/clip2.mp4".into());
+
+    let mut state = state_with(vec![r1, r2], GroupMode::Flat);
+    state.request_delete();
+    assert!(state.confirming_delete);
+
+    let backend = TestBackend::new(140, 35);
+    let mut terminal = Terminal::new(backend).expect("terminal");
+    terminal
+        .draw(|f| render_media_tab(f, f.size(), &mut state))
+        .expect("draw");
+    let content = (0..terminal.backend().buffer().area.height)
+        .map(|y| {
+            (0..terminal.backend().buffer().area.width)
+                .map(|x| terminal.backend().buffer().get(x, y).symbol())
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(content.contains("Confirm Remove History"));
+    assert!(content.contains("Remove this entry"));
+    assert!(content.contains("Remove all 2"));
 }

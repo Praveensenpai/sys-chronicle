@@ -69,6 +69,78 @@ pub fn render_force_sync_modal(f: &mut Frame, area: Rect, state: &MediaTabState)
     f.render_widget(p, popup_area);
 }
 
+fn build_delete_actions(group_count: usize) -> Vec<Span<'static>> {
+    let mut actions = vec![
+        Span::styled(
+            " [y/Enter] ",
+            Style::default().bg(Color::Red).fg(Color::White),
+        ),
+        Span::raw(" Remove this entry  "),
+    ];
+    if group_count > 1 {
+        actions.push(Span::styled(
+            " [a] ",
+            Style::default().bg(Color::LightRed).fg(Color::Black),
+        ));
+        actions.push(Span::raw(format!(" Remove all {group_count}  ")));
+    }
+    actions.push(Span::styled(
+        " [Esc] ",
+        Style::default().bg(Color::DarkGray).fg(Color::White),
+    ));
+    actions.push(Span::raw(" Cancel"));
+    actions
+}
+
+pub fn render_delete_modal(f: &mut Frame, area: Rect, state: &MediaTabState) {
+    let Some(record) = state.selected_record() else {
+        return;
+    };
+    let block = Block::default()
+        .title(" Confirm Remove History ")
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(Color::Red).add_modifier(Modifier::BOLD));
+
+    let popup_area = centered_rect(58, 34, area);
+    f.render_widget(Clear, popup_area);
+
+    let raw_title = record
+        .mal_title
+        .as_deref()
+        .unwrap_or(&record.canonical_title);
+    let display_title =
+        super::truncate_name(&super::media_inspector::clean_display_title(raw_title), 42);
+    let ep_label = if record.episode > 0 {
+        format!("Episode {}", record.episode)
+    } else {
+        "Non-episode / local file".to_string()
+    };
+    let text = vec![
+        Line::from(""),
+        Line::from(Span::styled(
+            display_title,
+            Style::default()
+                .fg(Color::White)
+                .add_modifier(Modifier::BOLD),
+        )),
+        Line::from(Span::styled(ep_label, Style::default().fg(Color::Yellow))),
+        Line::from(""),
+        Line::from(Span::styled(
+            "Removes from local anime_sync_history.json only.",
+            Style::default().fg(Color::DarkGray),
+        )),
+        Line::from(""),
+        Line::from(build_delete_actions(state.selected_group_count())),
+    ];
+
+    f.render_widget(
+        Paragraph::new(text)
+            .block(block)
+            .alignment(Alignment::Center),
+        popup_area,
+    );
+}
+
 fn centered_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect {
     let popup_layout = Layout::default()
         .direction(Direction::Vertical)

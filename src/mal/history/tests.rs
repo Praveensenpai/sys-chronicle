@@ -374,6 +374,50 @@ fn test_ova_metadata_does_not_leak_to_numbered_season_episodes() {
     );
 }
 
+#[test]
+fn test_remove_record_deletes_only_exact_entry() {
+    let ep1 = sample_with_path("/media/Anime/ShowA/ShowA - 01.mkv", "ShowA", 1);
+    let ep2 = sample_with_path("/media/Anime/ShowA/ShowA - 02.mkv", "ShowA", 2);
+    let priv1 = sample_with_path("/media/Private/Clip1.mp4", "Clip1", 0);
+    let priv2 = sample_with_path("/media/Private/Clip2.mp4", "Clip2", 0);
+
+    AnimeSyncHistory::save_all(&[ep1.clone(), ep2.clone(), priv1.clone(), priv2.clone()])
+        .expect("save history");
+
+    let removed = AnimeSyncHistory::remove_record(&priv1).expect("remove single");
+    assert_eq!(removed, 1);
+
+    let remaining = AnimeSyncHistory::load_all().expect("load history");
+    assert_eq!(remaining.len(), 3);
+    assert!(remaining.iter().all(|r| r.raw_title != priv1.raw_title));
+    assert!(remaining.iter().any(|r| r.raw_title == priv2.raw_title));
+    assert!(remaining.iter().any(|r| r.raw_title == ep1.raw_title));
+    assert!(remaining.iter().any(|r| r.raw_title == ep2.raw_title));
+
+    let _ = std::fs::remove_file(AnimeSyncHistory::storage_path());
+}
+
+#[test]
+fn test_remove_group_deletes_entire_folder_only() {
+    let p1 = sample_with_path("/media/Private/FolderA/part1.mp4", "FolderA", 0);
+    let p2 = sample_with_path("/media/Private/FolderA/part2.mp4", "FolderA", 0);
+    let other = sample_with_path("/media/Anime/Frieren/Frieren - 01.mkv", "Frieren", 1);
+
+    let all = vec![p1.clone(), p2.clone(), other.clone()];
+    assert_eq!(AnimeSyncHistory::count_group_matches(&all, &p1), 2);
+    assert_eq!(AnimeSyncHistory::count_group_matches(&all, &other), 1);
+
+    AnimeSyncHistory::save_all(&all).expect("save history");
+    let removed = AnimeSyncHistory::remove_group(&p1).expect("remove group");
+    assert_eq!(removed, 2);
+
+    let remaining = AnimeSyncHistory::load_all().expect("load history");
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].canonical_title, "Frieren");
+
+    let _ = std::fs::remove_file(AnimeSyncHistory::storage_path());
+}
+
 fn sample_with_path(path: &str, title: &str, ep: u32) -> AnimeSyncRecord {
     let mut r = sample(ep, 100, 1400);
     r.raw_title = path.into();

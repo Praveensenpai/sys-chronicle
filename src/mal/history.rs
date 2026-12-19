@@ -416,7 +416,73 @@ fn sort_deduped_records(records: &mut [AnimeSyncRecord]) {
     });
 }
 
+fn parent_folder(record: &AnimeSyncRecord) -> Option<&std::path::Path> {
+    let raw = record.path.as_deref().unwrap_or(&record.raw_title);
+    if !raw.contains('/') {
+        return None;
+    }
+    let parent = std::path::Path::new(raw).parent()?;
+    if parent.as_os_str().is_empty() {
+        None
+    } else {
+        Some(parent)
+    }
+}
+
+fn is_exact_record(r: &AnimeSyncRecord, target: &AnimeSyncRecord) -> bool {
+    r.raw_title == target.raw_title
+        && r.path == target.path
+        && r.episode == target.episode
+        && r.canonical_title == target.canonical_title
+}
+
+fn belongs_to_same_group(r: &AnimeSyncRecord, target: &AnimeSyncRecord) -> bool {
+    if is_exact_record(r, target) {
+        return true;
+    }
+    if let (Some(pa), Some(pb)) = (parent_folder(r), parent_folder(target)) {
+        return pa == pb;
+    }
+    if let (Some(id_a), Some(id_b)) = (r.mal_anime_id, target.mal_anime_id) {
+        if id_a == id_b {
+            return true;
+        }
+    }
+    let n1 = normalize_for_match(&r.canonical_title);
+    let n2 = normalize_for_match(&target.canonical_title);
+    !n1.is_empty() && n1 == n2
+}
+
 impl AnimeSyncHistory {
+    pub fn count_group_matches(records: &[AnimeSyncRecord], target: &AnimeSyncRecord) -> usize {
+        records
+            .iter()
+            .filter(|r| belongs_to_same_group(r, target))
+            .count()
+    }
+
+    pub fn remove_record(target: &AnimeSyncRecord) -> Result<usize> {
+        Self::remove_matching(|r| is_exact_record(r, target))
+    }
+
+    pub fn remove_group(target: &AnimeSyncRecord) -> Result<usize> {
+        Self::remove_matching(|r| belongs_to_same_group(r, target))
+    }
+
+    fn remove_matching<F>(predicate: F) -> Result<usize>
+    where
+        F: Fn(&AnimeSyncRecord) -> bool,
+    {
+        let mut records = Self::load_all()?;
+        let before = records.len();
+        records.retain(|r| !predicate(r));
+        let removed = before.saturating_sub(records.len());
+        if removed > 0 {
+            Self::save_all(&records)?;
+        }
+        Ok(removed)
+    }
+
     pub fn storage_path() -> PathBuf {
         #[cfg(test)]
         {
