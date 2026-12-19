@@ -9,26 +9,40 @@ use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use super::media_kitty::{
-    clear_kitty_graphics, compute_portrait_cells, is_kitty_terminal, transmit_kitty_image,
+    build_kitty_payload, clear_kitty_graphics, compute_portrait_cells, is_kitty_terminal,
+    write_raw_payload,
 };
 use crate::mal::history::AnimeSyncRecord;
+
+const KITTY_DEBOUNCE: Duration = Duration::from_millis(60);
 
 /// In-memory cache for rendered cover graphics (Kitty protocol or Unicode half-blocks).
 pub struct CoverCache {
     rendered: HashMap<(String, u16, u16), Vec<Line<'static>>>,
+    kitty_payloads: HashMap<String, String>,
     in_flight: Arc<Mutex<HashSet<String>>>,
     last_rendered_key: Option<String>,
+    pending_kitty: Option<(String, Instant)>,
+    kitty_enabled: bool,
 }
 
 impl CoverCache {
     pub fn new() -> Self {
         Self {
             rendered: HashMap::new(),
+            kitty_payloads: HashMap::new(),
             in_flight: Arc::new(Mutex::new(HashSet::new())),
             last_rendered_key: None,
+            pending_kitty: None,
+            kitty_enabled: is_kitty_terminal(),
         }
+    }
+
+    pub fn has_pending(&self) -> bool {
+        self.pending_kitty.is_some()
     }
 
     pub fn render(&mut self, f: &mut Frame, area: Rect, record: &AnimeSyncRecord) {
@@ -51,13 +65,13 @@ impl CoverCache {
             None
         };
 
-        if is_kitty_terminal() {
+        if self.kitty_enabled {
             if let Some(ref path) = active_path {
                 self.render_kitty_cover(f, area, path);
                 return;
             }
-            clear_kitty_graphics();
-            self.last_rendered_key = None;
+            self.pending_kitty = None;
+            self.reset_rendered();
         } else if let Some(ref path) = active_path {
             if self.render_halfblock_cover(f, area, path) {
                 return;
@@ -69,23 +83,60 @@ impl CoverCache {
     }
 
     pub fn reset_rendered(&mut self) {
-        if self.last_rendered_key.take().is_some() && is_kitty_terminal() {
+        self.pending_kitty = None;
+        if self.last_rendered_key.take().is_some() && self.kitty_enabled {
             clear_kitty_graphics();
         }
     }
 
     fn render_kitty_cover(&mut self, f: &mut Frame, area: Rect, path: &Path) {
-        let key = format!("{}:{}:{}", path.display(), area.width, area.height);
-        if self.last_rendered_key.as_deref() != Some(&key) {
-            clear_kitty_graphics();
-            if transmit_kitty_image(path, area).is_ok() {
-                self.last_rendered_key = Some(key);
-            }
-        }
+        let key = format!(
+            "{}:{}:{}:{}:{}",
+            path.display(),
+            area.x,
+            area.y,
+            area.width,
+            area.height
+        );
 
         let blank_str = " ".repeat(area.width as usize);
         let blank_lines = vec![Line::from(blank_str); area.height as usize];
         f.render_widget(Paragraph::new(blank_lines), area);
+
+        if self.last_rendered_key.as_deref() == Some(&key) {
+            self.pending_kitty = None;
+            return;
+        }
+
+        if let Some(payload) = self.kitty_payloads.get(&key) {
+            self.pending_kitty = None;
+            clear_kitty_graphics();
+            write_raw_payload(payload);
+            self.last_rendered_key = Some(key);
+            return;
+        }
+
+        // Wait briefly before decoding/encoding an uncached image so rapid j/k stays instant.
+        let ready = match &self.pending_kitty {
+            Some((pending_key, since)) if pending_key == &key => since.elapsed() >= KITTY_DEBOUNCE,
+            _ => {
+                self.reset_rendered();
+                self.pending_kitty = Some((key.clone(), Instant::now()));
+                false
+            }
+        };
+        if !ready {
+            return;
+        }
+
+        self.pending_kitty = None;
+        let in_tmux = std::env::var("TMUX").is_ok();
+        if let Ok(payload) = build_kitty_payload(path, area, in_tmux) {
+            clear_kitty_graphics();
+            write_raw_payload(&payload);
+            self.kitty_payloads.insert(key.clone(), payload);
+            self.last_rendered_key = Some(key);
+        }
     }
 
     fn render_halfblock_cover(&mut self, f: &mut Frame, area: Rect, path: &Path) -> bool {

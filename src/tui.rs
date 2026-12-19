@@ -394,11 +394,18 @@ pub fn run_status_tui() -> Result<()> {
     let mut list_state = ListState::default();
     list_state.select(Some(0));
 
-    // Cached frozen snapshot for paused state
+    // Cached frozen snapshot for paused state and throttled refresh cadence
+    const SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
+    const ANALYTICS_INTERVAL: Duration = Duration::from_secs(5);
+    const FAST_POLL: Duration = Duration::from_millis(30);
+    const IDLE_POLL: Duration = Duration::from_millis(250);
+
     let mut cached_window = WindowMonitor::get_current_window();
     let mut cached_power = PowerMonitor::read_current_state();
     let mut cached_metrics = MetricsMonitor::sample_metrics(&mut sys, &mut disks);
     let mut cached_analytics = compute_daily_screen_time();
+    let mut last_sample_at = Instant::now();
+    let mut last_analytics_at = Instant::now();
 
     loop {
         media_picker_state.poll();
@@ -406,12 +413,20 @@ pub fn run_status_tui() -> Result<()> {
         media_tab_state.tick();
         let now = Local::now();
 
-        // Sample current data if not paused
-        if !is_paused {
-            cached_window = WindowMonitor::get_current_window();
-            cached_power = PowerMonitor::read_current_state();
-            cached_metrics = MetricsMonitor::sample_metrics(&mut sys, &mut disks);
-            cached_analytics = compute_daily_screen_time();
+        // Throttle heavy sampling and log parsing so rapid j/k navigation never stalls.
+        if !is_paused && active_tab != ActiveTab::MediaSync {
+            if last_sample_at.elapsed() >= SAMPLE_INTERVAL {
+                cached_window = WindowMonitor::get_current_window();
+                cached_power = PowerMonitor::read_current_state();
+                cached_metrics = MetricsMonitor::sample_metrics(&mut sys, &mut disks);
+                last_sample_at = Instant::now();
+            }
+            if active_tab == ActiveTab::Analytics
+                && last_analytics_at.elapsed() >= ANALYTICS_INTERVAL
+            {
+                cached_analytics = compute_daily_screen_time();
+                last_analytics_at = Instant::now();
+            }
         }
 
         let window_info = &cached_window;
@@ -1103,8 +1118,18 @@ pub fn run_status_tui() -> Result<()> {
             }
         })?;
 
-        // Poll for keypress with 1s timeout
-        if event::poll(Duration::from_secs(1))? {
+        // Use a short poll while a cover debounce or background task is active,
+        // and drain queued events so held j/k never falls behind.
+        let poll_wait = if media_tab_state.cover_cache.has_pending()
+            || media_tab_state.sync_rx.is_some()
+            || media_picker_state.visible
+        {
+            FAST_POLL
+        } else {
+            let until_sample = SAMPLE_INTERVAL.saturating_sub(last_sample_at.elapsed());
+            until_sample.min(IDLE_POLL).max(Duration::from_millis(16))
+        };
+        if event::poll(poll_wait)? {
             if let Event::Key(key) = event::read()? {
                 // If Kill Modal is active, intercept keypresses
                 if let Some(target) = kill_modal_target.clone() {

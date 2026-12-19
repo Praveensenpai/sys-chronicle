@@ -444,9 +444,9 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn install_user_service () -> Result < () >
   ```
 
-### `src/tui/media_cover.rs` (Role: tui, Lines: 385)
+### `src/tui/media_cover.rs` (Role: tui, Lines: 436)
 - **Responsibility**: Core tui logic in src/tui/media_cover.rs
-- **Imports**: use ratatui :: { layout :: { Alignment , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , Paragraph } , Frame , } , use sha2 :: { Digest , Sha256 } , use std :: collections :: { HashMap , HashSet } , use std :: path :: { Path , PathBuf } , use std :: sync :: { Arc , Mutex } , use super :: media_kitty :: { clear_kitty_graphics , compute_portrait_cells , is_kitty_terminal , transmit_kitty_image , } , use crate :: mal :: history :: AnimeSyncRecord 
+- **Imports**: use ratatui :: { layout :: { Alignment , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , Paragraph } , Frame , } , use sha2 :: { Digest , Sha256 } , use std :: collections :: { HashMap , HashSet } , use std :: path :: { Path , PathBuf } , use std :: sync :: { Arc , Mutex } , use std :: time :: { Duration , Instant } , use super :: media_kitty :: { build_kitty_payload , clear_kitty_graphics , compute_portrait_cells , is_kitty_terminal , write_raw_payload , } , use crate :: mal :: history :: AnimeSyncRecord 
 - **Types & Enums**:
   ```rust
   pub struct CoverCache
@@ -454,6 +454,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Public Functions & Signatures**:
   ```rust
   fn new () -> Self
+  fn has_pending (& self) -> bool
   fn render (& mut self , f : & mut Frame , area : Rect , record : & AnimeSyncRecord)
   fn reset_rendered (& mut self)
   ```
@@ -478,7 +479,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn render_anime_inspector (f : & mut Frame , area : Rect , state : & mut MediaTabState)
   ```
 
-### `src/tui/media_kitty.rs` (Role: tui, Lines: 168)
+### `src/tui/media_kitty.rs` (Role: tui, Lines: 209)
 - **Responsibility**: Core tui logic in src/tui/media_kitty.rs
 - **Imports**: use base64 :: Engine , use ratatui :: layout :: Rect , use std :: io :: Write , use std :: path :: Path 
 - **Public Functions & Signatures**:
@@ -487,7 +488,8 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn emit_raw_escape (seq : & str , in_tmux : bool)
   fn clear_kitty_graphics ()
   fn compute_portrait_cells (orig_w : u32 , orig_h : u32 , area_w : u16 , area_h : u16 ,) -> (u16 , u16 , u16 , u16)
-  fn transmit_kitty_image (path : & Path , area : Rect ,) -> Result < () , Box < dyn std :: error :: Error + Send + Sync > >
+  fn build_kitty_payload (path : & Path , area : Rect , in_tmux : bool ,) -> Result < String , Box < dyn std :: error :: Error + Send + Sync > >
+  fn write_raw_payload (payload : & str)
   ```
 
 ### `src/tui/media_modal.rs` (Role: tui, Lines: 162)
@@ -560,7 +562,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn render_media_tab (f : & mut Frame , area : Rect , state : & mut MediaTabState)
   ```
 
-### `src/tui.rs` (Role: tui, Lines: 1664)
+### `src/tui.rs` (Role: tui, Lines: 1689)
 - **Responsibility**: Core tui logic in src/tui.rs
 - **Imports**: use anyhow :: Result , use chrono :: { DateTime , Local } , use crossterm :: { event :: { self , Event , KeyCode , KeyModifiers } , execute , terminal :: { disable_raw_mode , enable_raw_mode , EnterAlternateScreen , LeaveAlternateScreen } , } , use ratatui :: { backend :: CrosstermBackend , layout :: { Alignment , Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , Clear , Gauge , List , ListItem , ListState , Paragraph , Wrap } , Terminal , } , use std :: collections :: BTreeMap , use std :: io :: stdout , use std :: process :: { Command , Stdio } , use std :: time :: { Duration , Instant } , use sysinfo :: { Disks , System } , use crate :: exporter :: generate_ai_report , use crate :: logger :: { ActivityEvent , LogWriter } , use crate :: monitor :: metrics :: AppDetail , use crate :: monitor :: { MetricsMonitor , PowerMonitor , WindowMonitor } , use media_picker :: { render_media_picker , MediaPickerState } , use media_tab :: { render_media_tab , MediaTabState } 
 - **Public Functions & Signatures**:
