@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use sysinfo::{CpuRefreshKind, Disks, ProcessRefreshKind, System};
+use sysinfo::{CpuRefreshKind, ProcessRefreshKind, System};
 use tokio::time::{sleep, Duration};
 
 use super::disk::sample_primary_disk;
@@ -42,7 +42,7 @@ impl MetricsMonitor {
         }
     }
 
-    pub fn sample_metrics(sys: &mut System, disks: &mut Disks) -> MetricsSnapshot {
+    pub fn sample_metrics(sys: &mut System) -> MetricsSnapshot {
         sys.refresh_cpu_specifics(CpuRefreshKind::everything());
         sys.refresh_memory();
         sys.refresh_processes_specifics(ProcessRefreshKind::everything());
@@ -57,7 +57,7 @@ impl MetricsMonitor {
             0.0
         };
 
-        let (disk_used_gb, disk_total_gb, disk_pct, disk_label) = match sample_primary_disk(disks) {
+        let (disk_used_gb, disk_total_gb, disk_pct, disk_label) = match sample_primary_disk() {
             Some(snapshot) => (
                 snapshot.used_gb,
                 snapshot.total_gb,
@@ -181,12 +181,11 @@ impl MetricsMonitor {
 
     pub async fn run(&mut self, running: Arc<AtomicBool>) -> Result<()> {
         let mut sys = System::new_all();
-        let mut disks = Disks::new_with_refreshed_list();
         sys.refresh_cpu_specifics(CpuRefreshKind::everything());
         sleep(Duration::from_millis(500)).await;
 
         while running.load(Ordering::SeqCst) {
-            let metrics = Self::sample_metrics(&mut sys, &mut disks);
+            let metrics = Self::sample_metrics(&mut sys);
             let now = Local::now();
             let timestamp_str = now.format("%Y-%m-%dT%H:%M:%S%.3f%:z").to_string();
 

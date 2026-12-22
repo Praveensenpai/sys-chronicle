@@ -13,7 +13,7 @@ use clap::{ArgAction, Parser, Subcommand};
 use std::io::IsTerminal;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use sysinfo::{Disks, System};
+use sysinfo::System;
 use tokio::signal;
 
 use exporter::generate_ai_report;
@@ -166,8 +166,7 @@ async fn main() -> Result<()> {
                 }
 
                 let mut sys = System::new_all();
-                let mut disks = Disks::new_with_refreshed_list();
-                let metrics = MetricsMonitor::sample_metrics(&mut sys, &mut disks);
+                let metrics = MetricsMonitor::sample_metrics(&mut sys);
                 println!(
                     "CPU Load: {:.1}% | RAM: {:.1}% ({} / {} MB)",
                     metrics.cpu_pct, metrics.ram_pct, metrics.ram_used_mb, metrics.ram_total_mb

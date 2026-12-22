@@ -86,9 +86,9 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn read_events_for_date_range (start_date : & str , end_date : & str ,) -> Result < Vec < ActivityEvent > >
   ```
 
-### `src/main.rs` (Role: general, Lines: 258)
+### `src/main.rs` (Role: general, Lines: 257)
 - **Responsibility**: Core general logic in src/main.rs
-- **Imports**: use anyhow :: Result , use chrono :: Local , use clap :: { ArgAction , Parser , Subcommand } , use std :: io :: IsTerminal , use std :: sync :: atomic :: { AtomicBool , Ordering } , use std :: sync :: Arc , use sysinfo :: { Disks , System } , use tokio :: signal , use exporter :: generate_ai_report , use logger :: LogWriter , use monitor :: { MetricsMonitor , MpvMonitor , PowerMonitor , WindowMonitor } 
+- **Imports**: use anyhow :: Result , use chrono :: Local , use clap :: { ArgAction , Parser , Subcommand } , use std :: io :: IsTerminal , use std :: sync :: atomic :: { AtomicBool , Ordering } , use std :: sync :: Arc , use sysinfo :: System , use tokio :: signal , use exporter :: generate_ai_report , use logger :: LogWriter , use monitor :: { MetricsMonitor , MpvMonitor , PowerMonitor , WindowMonitor } 
 
 ### `src/mal/auth.rs` (Role: general, Lines: 258)
 - **Responsibility**: Core general logic in src/mal/auth.rs
@@ -284,9 +284,9 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Responsibility**: Core general logic in src/mal.rs
 - **Imports**: pub use auth :: MalAuth , pub use candidate :: select_best_candidate , pub use classifier :: { AnimeClassifier , MediaClassification } , pub use client :: MalClient , pub use gemini :: GeminiParser , pub use handler :: MalHandler , pub use history :: { AnimeSyncHistory , AnimeSyncRecord , SyncStatus } , pub use overrides :: { AnimeOverride , AnimeOverrides } , pub use parser :: { AnimeInfo , AnimeParser } , pub use resolver :: { resolve_anime , ResolvedAnime } 
 
-### `src/monitor/disk.rs` (Role: general, Lines: 182)
+### `src/monitor/disk.rs` (Role: general, Lines: 274)
 - **Responsibility**: Core general logic in src/monitor/disk.rs
-- **Imports**: use std :: ffi :: OsStr , use sysinfo :: { Disk , Disks } 
+- **Imports**: use std :: ffi :: CString , use std :: fs , use std :: io , use std :: path :: PathBuf 
 - **Types & Enums**:
   ```rust
   pub struct DiskSnapshot
@@ -294,12 +294,12 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Public Functions & Signatures**:
   ```rust
   fn label (& self) -> String
-  fn sample_primary_disk (disks : & mut Disks) -> Option < DiskSnapshot >
+  fn sample_primary_disk () -> Option < DiskSnapshot >
   ```
 
-### `src/monitor/metrics.rs` (Role: general, Lines: 213)
+### `src/monitor/metrics.rs` (Role: general, Lines: 212)
 - **Responsibility**: Core general logic in src/monitor/metrics.rs
-- **Imports**: use anyhow :: Result , use chrono :: Local , use std :: fs , use std :: path :: Path , use std :: sync :: atomic :: { AtomicBool , Ordering } , use std :: sync :: Arc , use sysinfo :: { CpuRefreshKind , Disks , ProcessRefreshKind , System } , use tokio :: time :: { sleep , Duration } , use super :: disk :: sample_primary_disk , use super :: process :: collect_app_details , pub use super :: process :: AppDetail , use crate :: logger :: { ActivityEvent , LogWriter } 
+- **Imports**: use anyhow :: Result , use chrono :: Local , use std :: fs , use std :: path :: Path , use std :: sync :: atomic :: { AtomicBool , Ordering } , use std :: sync :: Arc , use sysinfo :: { CpuRefreshKind , ProcessRefreshKind , System } , use tokio :: time :: { sleep , Duration } , use super :: disk :: sample_primary_disk , use super :: process :: collect_app_details , pub use super :: process :: AppDetail , use crate :: logger :: { ActivityEvent , LogWriter } 
 - **Types & Enums**:
   ```rust
   pub struct MetricsSnapshot
@@ -308,7 +308,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Public Functions & Signatures**:
   ```rust
   fn new (writer : LogWriter , interval_secs : u64) -> Self
-  fn sample_metrics (sys : & mut System , disks : & mut Disks) -> MetricsSnapshot
+  fn sample_metrics (sys : & mut System) -> MetricsSnapshot
   async fn run (& mut self , running : Arc < AtomicBool >) -> Result < () >
   ```
 
@@ -562,9 +562,9 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn render_media_tab (f : & mut Frame , area : Rect , state : & mut MediaTabState)
   ```
 
-### `src/tui.rs` (Role: tui, Lines: 1689)
+### `src/tui.rs` (Role: tui, Lines: 1688)
 - **Responsibility**: Core tui logic in src/tui.rs
-- **Imports**: use anyhow :: Result , use chrono :: { DateTime , Local } , use crossterm :: { event :: { self , Event , KeyCode , KeyModifiers } , execute , terminal :: { disable_raw_mode , enable_raw_mode , EnterAlternateScreen , LeaveAlternateScreen } , } , use ratatui :: { backend :: CrosstermBackend , layout :: { Alignment , Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , Clear , Gauge , List , ListItem , ListState , Paragraph , Wrap } , Terminal , } , use std :: collections :: BTreeMap , use std :: io :: stdout , use std :: process :: { Command , Stdio } , use std :: time :: { Duration , Instant } , use sysinfo :: { Disks , System } , use crate :: exporter :: generate_ai_report , use crate :: logger :: { ActivityEvent , LogWriter } , use crate :: monitor :: metrics :: AppDetail , use crate :: monitor :: { MetricsMonitor , PowerMonitor , WindowMonitor } , use media_picker :: { render_media_picker , MediaPickerState } , use media_tab :: { render_media_tab , MediaTabState } 
+- **Imports**: use anyhow :: Result , use chrono :: { DateTime , Local } , use crossterm :: { event :: { self , Event , KeyCode , KeyModifiers } , execute , terminal :: { disable_raw_mode , enable_raw_mode , EnterAlternateScreen , LeaveAlternateScreen } , } , use ratatui :: { backend :: CrosstermBackend , layout :: { Alignment , Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , Clear , Gauge , List , ListItem , ListState , Paragraph , Wrap } , Terminal , } , use std :: collections :: BTreeMap , use std :: io :: stdout , use std :: process :: { Command , Stdio } , use std :: time :: { Duration , Instant } , use sysinfo :: System , use crate :: exporter :: generate_ai_report , use crate :: logger :: { ActivityEvent , LogWriter } , use crate :: monitor :: metrics :: AppDetail , use crate :: monitor :: { MetricsMonitor , PowerMonitor , WindowMonitor } , use media_picker :: { render_media_picker , MediaPickerState } , use media_tab :: { render_media_tab , MediaTabState } 
 - **Public Functions & Signatures**:
   ```rust
   fn run_status_tui () -> Result < () >

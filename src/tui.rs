@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use std::io::stdout;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
-use sysinfo::{Disks, System};
+use sysinfo::System;
 
 use crate::exporter::generate_ai_report;
 use crate::logger::{ActivityEvent, LogWriter};
@@ -374,7 +374,6 @@ pub fn run_status_tui() -> Result<()> {
     let mut terminal = Terminal::new(backend)?;
 
     let mut sys = System::new_all();
-    let mut disks = Disks::new_with_refreshed_list();
 
     let mut active_tab = ActiveTab::Live;
     let mut is_paused = false;
@@ -402,7 +401,7 @@ pub fn run_status_tui() -> Result<()> {
 
     let mut cached_window = WindowMonitor::get_current_window();
     let mut cached_power = PowerMonitor::read_current_state();
-    let mut cached_metrics = MetricsMonitor::sample_metrics(&mut sys, &mut disks);
+    let mut cached_metrics = MetricsMonitor::sample_metrics(&mut sys);
     let mut cached_analytics = compute_daily_screen_time();
     let mut last_sample_at = Instant::now();
     let mut last_analytics_at = Instant::now();
@@ -418,7 +417,7 @@ pub fn run_status_tui() -> Result<()> {
             if last_sample_at.elapsed() >= SAMPLE_INTERVAL {
                 cached_window = WindowMonitor::get_current_window();
                 cached_power = PowerMonitor::read_current_state();
-                cached_metrics = MetricsMonitor::sample_metrics(&mut sys, &mut disks);
+                cached_metrics = MetricsMonitor::sample_metrics(&mut sys);
                 last_sample_at = Instant::now();
             }
             if active_tab == ActiveTab::Analytics

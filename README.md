@@ -95,7 +95,7 @@ cp target/release/sys-chronicle-mal ~/.local/bin/
 | Feature | Description |
 | :--- | :--- |
 | 🪟 **Event-Driven Focus Logging** | Connects to Hyprland Wayland IPC (`.socket2.sock`) for true **0% CPU polling** window focus capture. |
-| 💽 **Storage Telemetry** | Tracks the volume backing `/` — used capacity, total size, fill percentage, filesystem type and SSD/HDD media class. |
+| 💽 **Storage Telemetry** | Tracks the volume backing `/` — used capacity, total size, fill percentage, filesystem type and SSD/HDD media class. Samples `/` directly so hung network or FUSE mounts (sshfs, NFS) never freeze the dashboard. |
 | 📊 **Interactive Ratatui TUI** | 3 full-featured views: Live Telemetry, Daily Screen Time Analytics, and Anime Chronicle Inspector. |
 | 🎬 **Anti-Cheat 80% Scrobbler** | Merges disjoint intervals to calculate true unique playback coverage—no scrubbing exploits. |
 | 🧠 **Gemini 3.5 Flash AI Classifier** | Distinguishes canonical anime episodes from live-action events, Blu-ray extras, and bonuses. |
