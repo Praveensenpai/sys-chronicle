@@ -15,6 +15,15 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 
 ## 3. Module & Interface Skeleton
 
+### `src/auto_update.rs` (Role: general, Lines: 247)
+- **Responsibility**: Core general logic in src/auto_update.rs
+- **Imports**: use std :: env , use std :: fs , use std :: io :: { self , IsTerminal } , use std :: path :: { Path , PathBuf } , use std :: process :: Command , use std :: sync :: mpsc :: { self , Receiver } , use std :: thread , use std :: time :: { SystemTime , UNIX_EPOCH } 
+- **Public Functions & Signatures**:
+  ```rust
+  fn spawn_background_check () -> Option < Receiver < String > >
+  fn report_if_ready (rx : Option < Receiver < String > >)
+  ```
+
 ### `src/bin/mal.rs` (Role: general, Lines: 379)
 - **Responsibility**: Core general logic in src/bin/mal.rs
 - **Imports**: use anyhow :: { Context , Result } , use chrono :: { DateTime , Local , TimeZone } , use clap :: { Parser , Subcommand } , use std :: env , use std :: io :: { self , IsTerminal , Write } , use sys_chronicle :: mal :: { AnimeParser , GeminiParser , MalAuth , MalClient , MalHandler } 
@@ -86,7 +95,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn read_events_for_date_range (start_date : & str , end_date : & str ,) -> Result < Vec < ActivityEvent > >
   ```
 
-### `src/main.rs` (Role: general, Lines: 231)
+### `src/main.rs` (Role: general, Lines: 242)
 - **Responsibility**: Core general logic in src/main.rs
 - **Imports**: use anyhow :: Result , use chrono :: Local , use clap :: { ArgAction , Parser , Subcommand } , use std :: io :: IsTerminal , use std :: sync :: atomic :: { AtomicBool , Ordering } , use std :: sync :: Arc , use sysinfo :: System , use tokio :: signal , use exporter :: generate_ai_report , use logger :: LogWriter , use monitor :: { MetricsMonitor , MpvMonitor , PowerMonitor , WindowMonitor } 
 

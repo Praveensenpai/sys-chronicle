@@ -1,3 +1,4 @@
+mod auto_update;
 mod exporter;
 mod logger;
 pub mod mal;
@@ -184,17 +185,27 @@ async fn main() -> Result<()> {
     let command = cli.command.unwrap_or(Commands::Status {
         plain: !std::io::stdout().is_terminal(),
     });
-    match command {
-        Commands::Daemon { interval } => run_daemon(interval).await?,
-        Commands::Status { plain: true } => print_plain_status(),
-        Commands::Status { plain: false } => tui::run_status_tui()?,
-        Commands::Summary { date, days } | Commands::Export { date, days } => {
-            print_report(date, days)?
+    let skip_check = matches!(command, Commands::Daemon { .. } | Commands::Update { .. });
+    let update_rx = if skip_check {
+        None
+    } else {
+        auto_update::spawn_background_check()
+    };
+    let result = match command {
+        Commands::Daemon { interval } => run_daemon(interval).await,
+        Commands::Status { plain: true } => {
+            print_plain_status();
+            Ok(())
         }
-        Commands::InstallService => service::install_user_service()?,
-        Commands::Update { check, force } => updater::run_update(check, force).await?,
-    }
-    Ok(())
+        Commands::Status { plain: false } => tui::run_status_tui(),
+        Commands::Summary { date, days } | Commands::Export { date, days } => {
+            print_report(date, days)
+        }
+        Commands::InstallService => service::install_user_service(),
+        Commands::Update { check, force } => updater::run_update(check, force).await,
+    };
+    auto_update::report_if_ready(update_rx);
+    result
 }
 
 #[cfg(test)]
