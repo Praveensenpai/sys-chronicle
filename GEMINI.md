@@ -1,5 +1,18 @@
 # Project Rules & Guidelines
 
+## 0. Before Starting Work (Mandatory Sequence)
+Before planning, coding, or making any changes to this project, **always** run the following five steps in order. This ensures rules, skills, and the CODEBASE.md semantic index are current:
+
+1. **`karakuri update`**: Update the karakuri binary and embedded rules/skills.
+2. **`karakuri ensure .`**: Install or refresh the generic guardrails and stack-matching skills (Rust, Python, Mobile, Shell) for this project.
+3. **`karakuri install -g -r -y && karakuri install -p -r -y`**: Refresh global and local rule files (`AGENTS.md`, `GEMINI.md`, `.agents/rules/`) without pulling in optional skills.
+4. **`karakuri digest .`**: Generate/update the main `CODEBASE.md` semantic index (module listings, functions, types, build/test/lint commands).
+5. **`karakuri audit .`**: Audit the codebase against clean-code rules and documentation standards.
+
+> **Single-command equivalent**: `karakuri full` (or `karakuri full --yes` to skip confirmation). Runs all 5 steps in order, re-executes the new binary after Step 1 if updated, and stops immediately on failure.
+
+---
+
 ## 1. Explicit Approval Protocol (Mandatory)
 Never edit any code files or execute destructive modifications without first explaining:
 1. **WHY**: The specific rationale and root cause for the proposed change.
@@ -12,14 +25,11 @@ Never edit any code files or execute destructive modifications without first exp
 - **Autonomous Task Execution & Error Self-Healing (Zero Permission-Seeking)**:
   Once the user approves a task or fix, the agent has full authorization to carry it through to completion. If the agent's changes introduce compiler errors, clippy warnings, test failures, or secondary bugs during implementation, the agent MUST NOT stop and ask for permission to fix them. NEVER ask "I made a mistake / there's another error, should I fix it?"—own the error and resolve it autonomously in a closed loop until the task is complete and verified green.
 - **Mandatory Active Verification & Proof Protocol (Zero Assumption)**:
-  Never assume code works without active verification. Unit tests (`test.ts`, `test.py`, `test.rs`, `pytest`, `cargo test`) alone are NOT enough—they test isolated logic in vitro and do not prove live runtime behavior. Before declaring any coding task, bug fix, or refactor complete, the agent MUST actively execute the 3-phase verification cycle (`skills/build-tooling/systematic-code-verification/`): static validation/compilation, test suite execution, and live runtime smoke testing of the real binary/script/CLI. The agent MUST display the verbatim terminal commands and actual output/exit codes proving what was verified. Never say "it should work", never make unproven assertions, and never ask the user to test what the agent can execute itself.
+  Never assume code works without active verification. Static checks (`cargo fmt`, `cargo check`, `cargo clippy`, lint, typecheck, build), automated tests (`cargo test`, `test.rs`, `pytest`), and index/doc commands (`karakuri digest .`, `karakuri audit .`) are quality gates, NOT verification. Verification means actually using the built app/binary/UI with real inputs and exercising the changed behavior: if UI changed, launch and inspect/interact with the UI (screenshots/DOM/PTY/device); if functionality changed, run the real binary/CLI/API flow and inspect output, exit codes, and side effects; if fixing a bug, reproduce before and confirm after. Follow `skills/build-tooling/systematic-code-verification/`. In the completion message, list quality gates separately from live verification evidence (exact commands/steps and observed output/screenshots). If live verification is impossible, report `NOT VERIFIED` with the blocker and do not claim completion. Never say "it should work", never make unproven assertions, and never ask the user to test what the agent can execute itself.
 - **Autonomous Release & CI/CD Self-Healing (Zero Permission-Seeking)**:
   Once a release is initiated or approved, the agent is 100% responsible for delivering a verified green pipeline. If GitHub Actions, compilation, or release workflows fail due to an error introduced during release/build, the agent MUST autonomously diagnose (`gh run view --log-failed`), fix the error, re-test, re-tag/re-push, and monitor until green.
 - **Latest Rules & Skills First (Mandatory Project Entry)**:
-  Before planning or editing code in any project, always update rules and skills to the latest versions first:
-  1. Run `karakuri update` to update the `karakuri` binary and embedded rules/skills.
-  2. Run `karakuri ensure .` to install or refresh the generic guardrails and stack-matching skills (Rust, Python, Mobile, Shell) in the project; never hand-copy skills between projects.
-  3. Run `karakuri install -g -r -y` (and `karakuri install -p -r -y` if the project has local `AGENTS.md`/`GEMINI.md` rules) so stale rule files are replaced with the latest standards.
+  Follow Section 0 (`karakuri full --yes`, or run steps 1 to 3 manually) before planning or editing code; never hand-copy skills between projects.
 - **Mandatory Doc & Index Sync (Before Completion, Commit, or Release)**:
   Never finish a task, commit, or tag a release with stale documentation. Whenever code, commands, flags, features, config, or workflows change:
   1. Run `karakuri digest .` (or update `CODEBASE.md` manually for non-Rust stacks) so modules, types, and signatures match.
@@ -33,9 +43,9 @@ Agents MUST strictly consult and activate the appropriate skills before planning
 ### 2.1 Universal Standards (Mandatory for ALL Tasks & Stacks)
 These skills and rules apply unconditionally to every interaction, task, and repository:
 - **Systematic Code Verification** (`skills/build-tooling/systematic-code-verification/`):
-  - **Zero Assumptions**: Code is presumed broken until proven working via active command execution. Unit tests (`test.ts/py/rs`, `pytest`, `cargo test`) alone are never enough.
-  - **3-Phase Verification**: Mandatory static check (compile/lint/typecheck) -> automated tests (unit/integration) -> mandatory live runtime smoke test (CLI/executable with real inputs).
-  - **Evidence-Based Proof**: Present literal terminal command output and exit codes showing what was verified before declaring task completion.
+  - **Gates vs Verification**: `cargo fmt/check/clippy`, `cargo test`/`test.rs`, `karakuri digest .`, and `karakuri audit .` are quality gates, never verification.
+  - **Real Verification**: Actually run the built app/binary/UI and exercise the changed surface. UI changes require launching and inspecting/interacting with the UI; functionality changes require real binary/CLI/API execution; bug fixes require before/after reproduction.
+  - **Evidence-Based Proof**: Separate quality gates from live verification; present actual commands/interactions and observed output, exit codes, screenshots, or side effects.
 - **AI Codebase Index** (`skills/build-tooling/codebase-digest/`):
   - **Living Semantic Index**: Mandatory AI-first `CODEBASE.md` maintained in the root of the project with zero fluff, dense symbol skeletons, and module dependencies.
   - **Iterative Auto-Update**: Run `karakuri digest .` (or update `CODEBASE.md`) alongside `README.md` and affected `.md` docs at the end of every iteration where code, CLI commands, flags, or files change.

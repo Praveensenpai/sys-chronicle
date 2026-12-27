@@ -88,6 +88,19 @@ impl MalAuth {
             .collect()
     }
 
+    fn build_auth_url(client_id: &str, verifier: &str, state: &str) -> Result<Url> {
+        let mut auth_url = Url::parse(MAL_AUTH_URL)?;
+        auth_url
+            .query_pairs_mut()
+            .append_pair("response_type", "code")
+            .append_pair("client_id", client_id)
+            .append_pair("code_challenge", verifier)
+            .append_pair("code_challenge_method", "plain")
+            .append_pair("redirect_uri", REDIRECT_URI)
+            .append_pair("state", state);
+        Ok(auth_url)
+    }
+
     pub async fn login(
         client_id: String,
         client_secret: Option<String>,
@@ -99,38 +112,20 @@ impl MalAuth {
             .take(16)
             .map(char::from)
             .collect();
-
-        let mut auth_url = Url::parse(MAL_AUTH_URL)?;
-        auth_url
-            .query_pairs_mut()
-            .append_pair("response_type", "code")
-            .append_pair("client_id", &client_id)
-            .append_pair("code_challenge", &verifier)
-            .append_pair("code_challenge_method", "plain")
-            .append_pair("redirect_uri", REDIRECT_URI)
-            .append_pair("state", &state);
-
+        let auth_url = Self::build_auth_url(&client_id, &verifier, &state)?;
         println!("\n[+] Opening browser for MyAnimeList authorization...");
-        println!(
-            "[+] If browser does not open automatically, visit:\n{}\n",
-            auth_url
-        );
-
+        println!("[+] If browser does not open automatically, visit:\n{auth_url}\n");
         let _ = Command::new("xdg-open").arg(auth_url.as_str()).spawn();
-
         let listener = TcpListener::bind("127.0.0.1:8080")
             .await
             .context("Failed to bind temporary local callback server on 127.0.0.1:8080")?;
-
         let code = Self::wait_for_auth_code(listener).await?;
         println!("[+] Authorization code received. Exchanging for tokens...");
-
         let token_resp =
             Self::exchange_code_for_token(&client_id, client_secret.as_deref(), &code, &verifier)
                 .await?;
         let expires_at =
             (Local::now() + ChronoDuration::seconds(token_resp.expires_in)).timestamp();
-
         let config = MalConfig {
             client_id,
             client_secret,
@@ -141,7 +136,6 @@ impl MalAuth {
             expires_at,
             toast_timeout_secs: Some(2),
         };
-
         Self::save_config(&config)?;
         println!(
             "✔ Successfully authenticated and saved credentials to {:?}",

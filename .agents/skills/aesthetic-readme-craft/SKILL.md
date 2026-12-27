@@ -171,7 +171,7 @@ End with a clean license badge/line without emojis:
 
 ## License
 
-Dual-licensed under [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT) — © Praveen Senpai ([@Praveensenpai](https://github.com/Praveensenpai))
+Dual-licensed under [Apache-2.0](LICENSE) or [MIT](LICENSE) (or link separate `LICENSE-APACHE` / `LICENSE-MIT` files if present). Copyright Author ([@handle](https://github.com/handle))
 ```
 
 ---

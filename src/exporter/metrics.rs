@@ -18,19 +18,21 @@ struct SpikeSample<'a> {
     top_apps: &'a [String],
 }
 
-/// Builds the resource utilization section of the report.
-pub fn resource_section(events: &[ActivityEvent]) -> String {
-    let mut report = String::new();
-    report.push_str("## 5. CPU, RAM & Disk Resource Utilization\n");
+/// Collected resource metrics and spike descriptions from events.
+#[derive(Default)]
+struct ResourceSamples {
+    cpu: Vec<f32>,
+    ram: Vec<(u64, u64, f32)>,
+    disk: Vec<DiskSample>,
+    disk_labels: Vec<String>,
+    spikes: Vec<String>,
+}
 
-    let mut cpu_samples = Vec::new();
-    let mut ram_samples = Vec::new();
-    let mut disk_samples: Vec<DiskSample> = Vec::new();
-    let mut disk_labels: Vec<String> = Vec::new();
-    let mut high_load_spikes = Vec::new();
+fn collect_resource_samples(events: &[ActivityEvent]) -> ResourceSamples {
+    let mut samples = ResourceSamples::default();
 
     for event in events {
-        if let ActivityEvent::SystemMetrics {
+        let ActivityEvent::SystemMetrics {
             timestamp,
             cpu_pct,
             ram_used_mb,
@@ -42,52 +44,56 @@ pub fn resource_section(events: &[ActivityEvent]) -> String {
             disk_label,
             top_apps,
         } = event
-        {
-            cpu_samples.push(*cpu_pct);
-            ram_samples.push((*ram_used_mb, *ram_total_mb, *ram_pct));
-            // Samples logged before disk monitoring existed carry no storage data.
-            if *disk_total_gb > 0 {
-                disk_samples.push((*disk_used_gb, *disk_total_gb, *disk_pct));
-            }
-            if let Some(volume) = disk_label {
-                if !disk_labels.contains(volume) {
-                    disk_labels.push(volume.clone());
-                }
-            }
-
-            if *cpu_pct >= 70.0 || *ram_pct >= 85.0 || *disk_pct >= 85.0 {
-                high_load_spikes.push(format_spike(&SpikeSample {
-                    timestamp,
-                    cpu_pct: *cpu_pct,
-                    ram_pct: *ram_pct,
-                    ram_used_mb: *ram_used_mb,
-                    ram_total_mb: *ram_total_mb,
-                    disk_pct: *disk_pct,
-                    disk_used_gb: *disk_used_gb,
-                    disk_total_gb: *disk_total_gb,
-                    top_apps,
-                }));
+        else {
+            continue;
+        };
+        samples.cpu.push(*cpu_pct);
+        samples.ram.push((*ram_used_mb, *ram_total_mb, *ram_pct));
+        if *disk_total_gb > 0 {
+            samples
+                .disk
+                .push((*disk_used_gb, *disk_total_gb, *disk_pct));
+        }
+        if let Some(volume) = disk_label {
+            if !samples.disk_labels.contains(volume) {
+                samples.disk_labels.push(volume.clone());
             }
         }
+        if *cpu_pct >= 70.0 || *ram_pct >= 85.0 || *disk_pct >= 85.0 {
+            samples.spikes.push(format_spike(&SpikeSample {
+                timestamp,
+                cpu_pct: *cpu_pct,
+                ram_pct: *ram_pct,
+                ram_used_mb: *ram_used_mb,
+                ram_total_mb: *ram_total_mb,
+                disk_pct: *disk_pct,
+                disk_used_gb: *disk_used_gb,
+                disk_total_gb: *disk_total_gb,
+                top_apps,
+            }));
+        }
     }
+    samples
+}
 
-    if cpu_samples.is_empty() {
+/// Builds the resource utilization section of the report.
+pub fn resource_section(events: &[ActivityEvent]) -> String {
+    let mut report = String::from("## 5. CPU, RAM & Disk Resource Utilization\n");
+    let samples = collect_resource_samples(events);
+    if samples.cpu.is_empty() {
         report.push_str("No system performance samples recorded.\n\n");
         return report;
     }
-
-    report.push_str(&format_cpu_and_ram(&cpu_samples, &ram_samples));
-    report.push_str(&format_disk_usage(&disk_samples, &disk_labels));
-
-    if !high_load_spikes.is_empty() {
+    report.push_str(&format_cpu_and_ram(&samples.cpu, &samples.ram));
+    report.push_str(&format_disk_usage(&samples.disk, &samples.disk_labels));
+    if !samples.spikes.is_empty() {
         report.push_str("### Resource Spikes (>70% CPU, >85% RAM or >85% Disk)\n");
-        for spike in high_load_spikes.iter().take(20) {
+        for spike in samples.spikes.iter().take(20) {
             report.push_str(spike);
             report.push('\n');
         }
         report.push('\n');
     }
-
     report
 }
 

@@ -136,29 +136,19 @@ impl GeminiParser {
         Ok(None)
     }
 
-    async fn classify_gemini(
+    async fn call_gemini_text<T: Serialize>(
         &self,
-        prompt: &str,
         api_key: &str,
-    ) -> Result<Option<GeminiClassification>> {
+        body: &T,
+    ) -> Result<Option<String>> {
         let url = format!(
-            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}",
-            self.gemini_model, api_key
+            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={api_key}",
+            self.gemini_model
         );
-
-        let body = serde_json::json!({
-            "contents": [{
-                "parts": [{ "text": prompt }]
-            }],
-            "generationConfig": {
-                "responseMimeType": "application/json"
-            }
-        });
-
         let response = self
             .client
             .post(&url)
-            .json(&body)
+            .json(body)
             .send()
             .await
             .with_context(|| {
@@ -167,40 +157,40 @@ impl GeminiParser {
                     self.gemini_model
                 )
             })?;
-
         if !response.status().is_success() {
             let status = response.status();
             let err_text = response.text().await.unwrap_or_default();
-            anyhow::bail!("Gemini API returned status {}: {}", status, err_text);
+            anyhow::bail!("Gemini API returned status {status}: {err_text}");
         }
-
-        let gemini_resp: GeminiResponse = response
+        let resp: GeminiResponse = response
             .json()
             .await
             .context("Failed to deserialize Gemini API response")?;
-
-        let Some(first_candidate) = gemini_resp.candidates.and_then(|c| c.into_iter().next())
-        else {
-            return Ok(None);
-        };
-        let Some(first_part) = first_candidate
-            .content
+        let text = resp
+            .candidates
+            .and_then(|c| c.into_iter().next())
+            .and_then(|c| c.content)
             .and_then(|c| c.parts)
             .and_then(|p| p.into_iter().next())
-        else {
-            return Ok(None);
-        };
-        let Some(raw_json) = first_part.text else {
-            return Ok(None);
-        };
+            .and_then(|p| p.text);
+        Ok(text)
+    }
 
+    async fn classify_gemini(
+        &self,
+        prompt: &str,
+        api_key: &str,
+    ) -> Result<Option<GeminiClassification>> {
+        let body = serde_json::json!({
+            "contents": [{ "parts": [{ "text": prompt }] }],
+            "generationConfig": { "responseMimeType": "application/json" }
+        });
+        let Some(raw_json) = self.call_gemini_text(api_key, &body).await? else {
+            return Ok(None);
+        };
         let parsed: GeminiClassification = serde_json::from_str(&raw_json).with_context(|| {
-            format!(
-                "Failed to parse classification JSON from Gemini: {}",
-                raw_json
-            )
+            format!("Failed to parse classification JSON from Gemini: {raw_json}")
         })?;
-
         Ok(Some(parsed))
     }
 
@@ -208,16 +198,13 @@ impl GeminiParser {
         if let Some(ref api_key) = self.gemini_api_key {
             return self.parse_gemini(raw_input, api_key).await;
         }
-
         Ok(None)
     }
 
     async fn parse_gemini(&self, raw_input: &str, api_key: &str) -> Result<Option<AnimeInfo>> {
         let prompt = format!(
-            "Extract the official MyAnimeList canonical anime title (English or Romaji) and episode number from this filename or title: \"{}\". Return JSON matching the schema.",
-            raw_input
+            "Extract the official MyAnimeList canonical anime title (English or Romaji) and episode number from this filename or title: \"{raw_input}\". Return JSON matching the schema."
         );
-
         let req_body = GeminiRequest {
             contents: vec![GeminiContent {
                 parts: vec![GeminiPart { text: &prompt }],
@@ -238,59 +225,11 @@ impl GeminiParser {
                 },
             },
         };
-
-        let url = format!(
-            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}",
-            self.gemini_model, api_key
-        );
-
-        let response = self
-            .client
-            .post(&url)
-            .json(&req_body)
-            .send()
-            .await
-            .with_context(|| {
-                format!(
-                    "Gemini API request failed for model '{}'",
-                    self.gemini_model
-                )
-            })?;
-
-        if !response.status().is_success() {
-            let status = response.status();
-            let err_text = response.text().await.unwrap_or_default();
-            anyhow::bail!("Gemini API returned status {}: {}", status, err_text);
-        }
-
-        let gemini_resp: GeminiResponse = response
-            .json()
-            .await
-            .context("Failed to deserialize Gemini API response")?;
-
-        let Some(candidates) = gemini_resp.candidates else {
+        let Some(raw_json) = self.call_gemini_text(api_key, &req_body).await? else {
             return Ok(None);
         };
-
-        let Some(first_candidate) = candidates.into_iter().next() else {
-            return Ok(None);
-        };
-
-        let Some(parts) = first_candidate.content.and_then(|c| c.parts) else {
-            return Ok(None);
-        };
-
-        let Some(first_part) = parts.into_iter().next() else {
-            return Ok(None);
-        };
-
-        let Some(raw_json) = first_part.text else {
-            return Ok(None);
-        };
-
         let parsed: GeminiParsedAnime = serde_json::from_str(&raw_json)
-            .with_context(|| format!("Failed to parse JSON text from Gemini: {}", raw_json))?;
-
+            .with_context(|| format!("Failed to parse JSON text from Gemini: {raw_json}"))?;
         if parsed.title.trim().is_empty() || parsed.episode == 0 {
             Ok(None)
         } else {

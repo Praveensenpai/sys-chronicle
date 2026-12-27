@@ -51,66 +51,38 @@ impl AnimeParser {
         cleaned.trim().to_string()
     }
 
+    fn match_pattern(re_str: &str, text: &str) -> Option<(String, u32, Option<u32>)> {
+        let caps = Regex::new(re_str).ok()?.captures(text)?;
+        let title = caps.get(1)?.as_str().trim().to_string();
+        let ep = caps.get(2)?.as_str().parse::<u32>().ok()?;
+        Some((title, ep, None))
+    }
+
     fn extract_title_and_episode(text: &str) -> Option<AnimeInfo> {
-        // Pattern 1: S01E04 or E04
-        if let Ok(re_se) = Regex::new(r"(?i)(.*?)\s+(?:S(\d{1,2}))?E(\d{1,4})(?:\s|$)") {
-            if let Some(caps) = re_se.captures(text) {
-                let title = caps.get(1)?.as_str().trim();
-                let season = caps.get(2).and_then(|m| m.as_str().parse::<u32>().ok());
-                let ep = caps.get(3)?.as_str().parse::<u32>().ok()?;
-                return Self::build_info(title, ep, season);
-            }
-        }
-
-        // Pattern 2: OVA / OAD / Special / SP with episode number (e.g. "Series - OVA 01 - Title" or "Series OVA 01")
-        if let Ok(re_ova) = Regex::new(
-            r"(?i)(.*?)\s+(?:-\s+)?(?:OVA|OAD|Special|SP)\s*[-_]?\s*(\d{1,4})(?:v\d+)?(?:\s+-\s+.*|\s+.*|$)",
-        ) {
-            if let Some(caps) = re_ova.captures(text) {
-                let title = caps.get(1)?.as_str().trim();
-                let ep = caps.get(2)?.as_str().parse::<u32>().ok()?;
-                return Self::build_info(title, ep, None);
-            }
-        }
-
-        // Pattern 3: " - 04" or " - 04v2" (with optional following episode title)
-        if let Ok(re_dash) = Regex::new(r"(.*?)\s+-\s+(\d{1,4})(?:v\d+)?(?:\s+-\s+.*|\s+.*|$)") {
-            if let Some(caps) = re_dash.captures(text) {
-                let title = caps.get(1)?.as_str().trim();
-                let ep = caps.get(2)?.as_str().parse::<u32>().ok()?;
-                return Self::build_info(title, ep, None);
-            }
-        }
-
-        // Pattern 4: "Episode 04" or "Ep 4"
-        if let Ok(re_ep) = Regex::new(r"(?i)(.*?)\s+(?:episode|ep\.?)\s*(\d{1,4})(?:\s|$)") {
-            if let Some(caps) = re_ep.captures(text) {
-                let title = caps.get(1)?.as_str().trim();
-                let ep = caps.get(2)?.as_str().parse::<u32>().ok()?;
-                return Self::build_info(title, ep, None);
-            }
-        }
-
-        // Pattern 5: Trailing number "Title 04"
-        if let Ok(re_num) = Regex::new(r"(.*?)\s+(\d{1,4})(?:v\d+)?$") {
-            if let Some(caps) = re_num.captures(text) {
-                let title = caps.get(1)?.as_str().trim();
-                let ep = caps.get(2)?.as_str().parse::<u32>().ok()?;
-                return Self::build_info(title, ep, None);
-            }
-        }
-
-        // Pattern 6: Single OVA / Movie / Film without episode number (implicitly Ep 1)
-        if let Ok(re_single) =
-            Regex::new(r"(?i)(.*?)\s+(?:-\s+)?(?:OVA|OAD|Movie|Film)(?:\s+-\s+.*|\s+.*|$)")
+        if let Some(caps) = Regex::new(r"(?i)(.*?)\s+(?:S(\d{1,2}))?E(\d{1,4})(?:\s|$)")
+            .ok()
+            .and_then(|re| re.captures(text))
         {
-            if let Some(caps) = re_single.captures(text) {
-                let title = caps.get(1)?.as_str().trim();
-                return Self::build_info(title, 1, None);
+            let title = caps.get(1)?.as_str().trim();
+            let season = caps.get(2).and_then(|m| m.as_str().parse::<u32>().ok());
+            let ep = caps.get(3)?.as_str().parse::<u32>().ok()?;
+            return Self::build_info(title, ep, season);
+        }
+        let numbered = [
+            r"(?i)(.*?)\s+(?:-\s+)?(?:OVA|OAD|Special|SP)\s*[-_]?\s*(\d{1,4})(?:v\d+)?(?:\s+-\s+.*|\s+.*|$)",
+            r"(.*?)\s+-\s+(\d{1,4})(?:v\d+)?(?:\s+-\s+.*|\s+.*|$)",
+            r"(?i)(.*?)\s+(?:episode|ep\.?)\s*(\d{1,4})(?:\s|$)",
+            r"(.*?)\s+(\d{1,4})(?:v\d+)?$",
+        ];
+        for pat in numbered {
+            if let Some((title, ep, season)) = Self::match_pattern(pat, text) {
+                return Self::build_info(&title, ep, season);
             }
         }
-
-        None
+        let caps = Regex::new(r"(?i)(.*?)\s+(?:-\s+)?(?:OVA|OAD|Movie|Film)(?:\s+-\s+.*|\s+.*|$)")
+            .ok()?
+            .captures(text)?;
+        Self::build_info(caps.get(1)?.as_str().trim(), 1, None)
     }
 
     fn extract_season_from_title(title: &str) -> Option<u32> {

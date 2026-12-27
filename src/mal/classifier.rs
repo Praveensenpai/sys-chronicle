@@ -18,104 +18,94 @@ pub enum MediaClassification {
 pub struct AnimeClassifier;
 
 impl AnimeClassifier {
+    fn extra_dir_classification(
+        path: &Path,
+        raw: &str,
+        path_lower: &str,
+    ) -> Option<MediaClassification> {
+        let has_extra = path.components().any(|c| {
+            matches!(
+                c.as_os_str().to_string_lossy().to_lowercase().as_str(),
+                "extra" | "extras" | "bonus" | "bonuses"
+            )
+        });
+        if !has_extra {
+            return None;
+        }
+        let content_type = if ["camping", "live", "interview", "event"]
+            .iter()
+            .any(|k| path_lower.contains(k))
+        {
+            "live_action"
+        } else if ["nced", "ncop", "creditless"]
+            .iter()
+            .any(|k| path_lower.contains(k))
+        {
+            "creditless"
+        } else if path_lower.contains("sp") || path_lower.contains("special") {
+            "special"
+        } else {
+            "bonus"
+        };
+        let title = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| raw.to_string());
+        Some(MediaClassification::NonSyncable {
+            title,
+            content_type: content_type.to_string(),
+            reason: "File located in bonus/extra directory".to_string(),
+        })
+    }
+
     pub fn check_local_heuristics(raw_path_or_title: &str) -> Option<MediaClassification> {
         let p = Path::new(raw_path_or_title);
-        let path_lower = raw_path_or_title.to_lowercase();
-
-        for component in p.components() {
-            let comp_str = component.as_os_str().to_string_lossy().to_lowercase();
-            if comp_str == "extra"
-                || comp_str == "extras"
-                || comp_str == "bonus"
-                || comp_str == "bonuses"
-            {
-                let content_type = if path_lower.contains("camping")
-                    || path_lower.contains("live")
-                    || path_lower.contains("interview")
-                    || path_lower.contains("event")
-                {
-                    "live_action"
-                } else if path_lower.contains("nced")
-                    || path_lower.contains("ncop")
-                    || path_lower.contains("creditless")
-                {
-                    "creditless"
-                } else if path_lower.contains("sp") || path_lower.contains("special") {
-                    "special"
-                } else {
-                    "bonus"
-                };
-
-                let file_stem = p
-                    .file_stem()
-                    .map(|s| s.to_string_lossy().to_string())
-                    .unwrap_or_else(|| raw_path_or_title.to_string());
-
-                return Some(MediaClassification::NonSyncable {
-                    title: file_stem,
-                    content_type: content_type.to_string(),
-                    reason: "File located in bonus/extra directory".to_string(),
-                });
-            }
+        if let Some(res) =
+            Self::extra_dir_classification(p, raw_path_or_title, &raw_path_or_title.to_lowercase())
+        {
+            return Some(res);
         }
-
         let filename = p
             .file_name()
             .map(|f| f.to_string_lossy().to_string())
             .unwrap_or_else(|| raw_path_or_title.to_string());
         let name_lower = filename.to_lowercase();
-
-        if name_lower.contains("nced")
-            || name_lower.contains("ncop")
-            || name_lower.contains("creditless")
+        let make = |ct: &str, reason: &str| {
+            Some(MediaClassification::NonSyncable {
+                title: filename.clone(),
+                content_type: ct.to_string(),
+                reason: reason.to_string(),
+            })
+        };
+        if ["nced", "ncop", "creditless"]
+            .iter()
+            .any(|k| name_lower.contains(k))
         {
-            return Some(MediaClassification::NonSyncable {
-                title: filename,
-                content_type: "creditless".to_string(),
-                reason: "Creditless opening / ending animation".to_string(),
-            });
+            return make("creditless", "Creditless opening / ending animation");
         }
-
         if name_lower.contains("menu.mkv")
             || name_lower.contains("menu.mp4")
             || name_lower.starts_with("menu ")
         {
-            return Some(MediaClassification::NonSyncable {
-                title: filename,
-                content_type: "bonus".to_string(),
-                reason: "Disc navigation menu".to_string(),
-            });
+            return make("bonus", "Disc navigation menu");
         }
-
-        if name_lower.contains("trailer")
-            || name_lower.contains("preview")
-            || name_lower.contains("teaser")
+        if ["trailer", "preview", "teaser"]
+            .iter()
+            .any(|k| name_lower.contains(k))
         {
-            return Some(MediaClassification::NonSyncable {
-                title: filename,
-                content_type: "bonus".to_string(),
-                reason: "Promotional trailer or preview".to_string(),
-            });
+            return make("bonus", "Promotional trailer or preview");
         }
-
-        if let Ok(re_sp) = Regex::new(r"(?i)(?:\[sp\d+\]|\bsp\d+\b)") {
-            if re_sp.is_match(&name_lower) {
-                let ct = if name_lower.contains("camping")
-                    || name_lower.contains("live")
-                    || name_lower.contains("interview")
-                {
-                    "live_action"
-                } else {
-                    "special"
-                };
-                return Some(MediaClassification::NonSyncable {
-                    title: filename,
-                    content_type: ct.to_string(),
-                    reason: "Identified as a special/bonus feature clip".to_string(),
-                });
-            }
+        if Regex::new(r"(?i)(?:\[sp\d+\]|\bsp\d+\b)").is_ok_and(|re| re.is_match(&name_lower)) {
+            let ct = if ["camping", "live", "interview"]
+                .iter()
+                .any(|k| name_lower.contains(k))
+            {
+                "live_action"
+            } else {
+                "special"
+            };
+            return make(ct, "Identified as a special/bonus feature clip");
         }
-
         None
     }
 

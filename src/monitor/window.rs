@@ -61,93 +61,82 @@ impl WindowMonitor {
         }
     }
 
-    pub async fn run(&mut self, running: Arc<AtomicBool>) -> Result<()> {
+    fn handle_ipc_message(&mut self, msg: &str) {
+        if let Some(payload) = msg.strip_prefix("activewindow>>") {
+            let mut parts = payload.splitn(2, ',');
+            let app_class = parts.next().unwrap_or_default().to_string();
+            let title = parts.next().unwrap_or_default().to_string();
+            if !app_class.is_empty() || !title.is_empty() {
+                self.on_window_change(app_class, title);
+            }
+            return;
+        }
+        if msg.starts_with("windowtitle>>") {
+            if let Some((cls, title)) = Self::get_current_window() {
+                self.on_window_change(cls, title);
+            }
+        }
+    }
+
+    async fn run_ipc_session(&mut self, running: &Arc<AtomicBool>, path: &PathBuf) {
+        let Ok(stream) = UnixStream::connect(path).await else {
+            return;
+        };
+        println!("[WindowMonitor] Listening to Hyprland IPC socket: {path:?}");
+        let mut lines = BufReader::new(stream).lines();
+        if let Some((cls, title)) = Self::get_current_window() {
+            self.on_window_change(cls, title);
+        }
         while running.load(Ordering::SeqCst) {
-            let socket_info = Self::find_hyprland_socket_and_sig();
-
-            if let Some((sig, path)) = socket_info {
-                env::set_var("HYPRLAND_INSTANCE_SIGNATURE", &sig);
-
-                if let Ok(stream) = UnixStream::connect(&path).await {
-                    println!(
-                        "[WindowMonitor] Listening to Hyprland IPC socket: {:?}",
-                        path
-                    );
-                    let reader = BufReader::new(stream);
-                    let mut lines = reader.lines();
-
-                    // Log initial window state
+            tokio::select! {
+                line = lines.next_line() => match line {
+                    Ok(Some(msg)) => self.handle_ipc_message(&msg),
+                    Ok(None) | Err(_) => {
+                        eprintln!("[WindowMonitor] Hyprland IPC connection closed. Will retry/poll.");
+                        break;
+                    }
+                },
+                _ = sleep(Duration::from_secs(5)) => {
                     if let Some((cls, title)) = Self::get_current_window() {
                         self.on_window_change(cls, title);
                     }
-
-                    let mut ipc_error = false;
-                    while running.load(Ordering::SeqCst) {
-                        tokio::select! {
-                            line = lines.next_line() => {
-                                match line {
-                                    Ok(Some(msg)) => {
-                                        if let Some(payload) = msg.strip_prefix("activewindow>>") {
-                                            let parts: Vec<&str> = payload.splitn(2, ',').collect();
-                                            let app_class = parts.first().unwrap_or(&"").to_string();
-                                            let title = parts.get(1).unwrap_or(&"").to_string();
-
-                                            if !app_class.is_empty() || !title.is_empty() {
-                                                self.on_window_change(app_class, title);
-                                            }
-                                        } else if msg.starts_with("windowtitle>>") {
-                                            if let Some((cls, title)) = Self::get_current_window() {
-                                                self.on_window_change(cls, title);
-                                            }
-                                        }
-                                    }
-                                    Ok(None) | Err(_) => {
-                                        ipc_error = true;
-                                        break;
-                                    }
-                                }
-                            }
-                            _ = sleep(Duration::from_secs(5)) => {
-                                if let Some((cls, title)) = Self::get_current_window() {
-                                    self.on_window_change(cls, title);
-                                }
-                            }
-                        }
-                    }
-
-                    if !running.load(Ordering::SeqCst) {
-                        self.finish_current_window();
-                        return Ok(());
-                    }
-
-                    if ipc_error {
-                        eprintln!(
-                            "[WindowMonitor] Hyprland IPC connection closed. Will retry/poll."
-                        );
-                    }
                 }
-            }
-
-            // Fallback polling mode for 5 seconds before checking socket again
-            for _ in 0..5 {
-                if !running.load(Ordering::SeqCst) {
-                    self.finish_current_window();
-                    return Ok(());
-                }
-
-                if let Some((cls, title)) = Self::get_current_window() {
-                    let is_different = match &self.last_window {
-                        Some((old_cls, old_title, _)) => old_cls != &cls || old_title != &title,
-                        None => true,
-                    };
-                    if is_different {
-                        self.on_window_change(cls, title);
-                    }
-                }
-                sleep(Duration::from_secs(2)).await;
             }
         }
+    }
 
+    async fn poll_fallback(&mut self, running: &Arc<AtomicBool>) -> bool {
+        for _ in 0..5 {
+            if !running.load(Ordering::SeqCst) {
+                return false;
+            }
+            if let Some((cls, title)) = Self::get_current_window() {
+                let changed = self
+                    .last_window
+                    .as_ref()
+                    .is_none_or(|(c, t, _)| c != &cls || t != &title);
+                if changed {
+                    self.on_window_change(cls, title);
+                }
+            }
+            sleep(Duration::from_secs(2)).await;
+        }
+        true
+    }
+
+    pub async fn run(&mut self, running: Arc<AtomicBool>) -> Result<()> {
+        while running.load(Ordering::SeqCst) {
+            if let Some((sig, path)) = Self::find_hyprland_socket_and_sig() {
+                env::set_var("HYPRLAND_INSTANCE_SIGNATURE", &sig);
+                self.run_ipc_session(&running, &path).await;
+                if !running.load(Ordering::SeqCst) {
+                    break;
+                }
+            }
+            if !self.poll_fallback(&running).await {
+                break;
+            }
+        }
         self.finish_current_window();
         Ok(())
     }
@@ -223,17 +212,20 @@ impl WindowMonitor {
 
         // 2. Scan $XDG_RUNTIME_DIR/hypr/ for active hyprland instance signature directory
         let hypr_dir = PathBuf::from(&xdg_runtime).join("hypr");
-        if let Ok(entries) = std::fs::read_dir(&hypr_dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    let socket_path = path.join(".socket2.sock");
-                    if socket_path.exists() && StdUnixStream::connect(&socket_path).is_ok() {
-                        if let Some(sig) = path.file_name().and_then(|s| s.to_str()) {
-                            return Some((sig.to_string(), socket_path));
-                        }
-                    }
-                }
+        let Ok(entries) = std::fs::read_dir(&hypr_dir) else {
+            return None;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let socket_path = path.join(".socket2.sock");
+            if !path.is_dir()
+                || !socket_path.exists()
+                || StdUnixStream::connect(&socket_path).is_err()
+            {
+                continue;
+            }
+            if let Some(sig) = path.file_name().and_then(|s| s.to_str()) {
+                return Some((sig.to_string(), socket_path));
             }
         }
 

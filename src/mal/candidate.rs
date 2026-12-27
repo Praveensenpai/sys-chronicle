@@ -203,6 +203,36 @@ fn base_similarity(node: &MalAnimeNode, norm_query: &str) -> i32 {
     }
 }
 
+fn kind_bonus(
+    candidate: &MalAnimeNode,
+    kind: MediaKind,
+    query_kind: MediaKind,
+    target_season: Option<u32>,
+) -> Option<i32> {
+    if matches!(query_kind, MediaKind::Special | MediaKind::Movie) {
+        return (kind == query_kind).then_some(120);
+    }
+    if matches!(kind, MediaKind::Special | MediaKind::Movie) {
+        return None;
+    }
+    let effective_season = node_season(candidate).unwrap_or(1);
+    let mut bonus = match target_season {
+        Some(target) if effective_season == target => 100,
+        Some(_) => return None,
+        None if effective_season != 1 => -100,
+        None => 0,
+    };
+    if let Some(ref status) = candidate.my_list_status {
+        bonus += 50
+            + if status.num_episodes_watched > 0 {
+                20
+            } else {
+                0
+            };
+    }
+    Some(bonus)
+}
+
 /// Score a candidate, or return `None` when it must be excluded outright.
 ///
 /// A series query never accepts a special/movie entry, and a known target
@@ -217,58 +247,15 @@ pub fn score_candidate(
     if norm_query.is_empty() {
         return None;
     }
-
     let kind = node_kind(candidate);
     let similarity = base_similarity(candidate, &norm_query);
     if similarity == 0 {
         return None;
     }
-
-    let mut score = similarity;
-
-    match query_kind {
-        MediaKind::Special => {
-            if kind == MediaKind::Special {
-                score += 120;
-            } else {
-                return None;
-            }
-        }
-        MediaKind::Movie => {
-            if kind == MediaKind::Movie {
-                score += 120;
-            } else {
-                return None;
-            }
-        }
-        _ => {
-            if kind == MediaKind::Special || kind == MediaKind::Movie {
-                return None;
-            }
-            let effective_season = node_season(candidate).unwrap_or(1);
-            match target_season {
-                Some(target) if effective_season == target => score += 100,
-                Some(_) => return None,
-                None => {
-                    if effective_season != 1 {
-                        score -= 100;
-                    }
-                }
-            }
-            if let Some(ref status) = candidate.my_list_status {
-                score += 50;
-                if status.num_episodes_watched > 0 {
-                    score += 20;
-                }
-            }
-        }
-    }
-
+    let bonus = kind_bonus(candidate, kind, query_kind, target_season)?;
     let norm_cand = normalize_for_comparison(&candidate.title);
     let len_diff = (norm_cand.len() as i32 - norm_query.len() as i32).abs();
-    score -= len_diff.min(30);
-
-    Some(score)
+    Some(similarity + bonus - len_diff.min(30))
 }
 
 /// Build the ordered list of MAL search queries to try for one media item.
@@ -347,143 +334,4 @@ pub fn select_best_candidate<'a>(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::mal::client::{AlternativeTitles, UserListStatus};
-
-    fn make_node(id: u64, title: &str, media_type: &str, in_list: bool) -> MalAnimeNode {
-        MalAnimeNode {
-            id,
-            title: title.to_string(),
-            main_picture: None,
-            num_episodes: 12,
-            media_type: Some(media_type.to_string()),
-            alternative_titles: None,
-            my_list_status: if in_list {
-                Some(UserListStatus {
-                    status: Some("watching".into()),
-                    num_episodes_watched: 0,
-                })
-            } else {
-                None
-            },
-        }
-    }
-
-    #[test]
-    fn test_selects_season_1_over_season_2_when_no_season_specified() {
-        let candidates = vec![
-            make_node(38474, "Yuru Camp△ Season 2", "tv", false),
-            make_node(34798, "Yuru Camp△", "tv", true),
-            make_node(53410, "Yuru Camp△ Season 3", "tv", false),
-            make_node(38475, "Yuru Camp△ Movie", "movie", false),
-        ];
-
-        let best = select_best_candidate(&candidates, "Yuru Camp", None);
-        assert_eq!(best.unwrap().id, 34798);
-    }
-
-    #[test]
-    fn test_selects_season_2_when_target_season_specified() {
-        let candidates = vec![
-            make_node(34798, "Yuru Camp△", "tv", true),
-            make_node(38474, "Yuru Camp△ Season 2", "tv", false),
-            make_node(53410, "Yuru Camp△ Season 3", "tv", false),
-        ];
-
-        let best = select_best_candidate(&candidates, "Yuru Camp", Some(2));
-        assert_eq!(best.unwrap().id, 38474);
-    }
-
-    #[test]
-    fn test_special_never_beats_real_season_3() {
-        let mut real = make_node(53410, "Yuru Camp△ Season 3", "tv", false);
-        real.alternative_titles = Some(AlternativeTitles {
-            synonyms: vec!["Yuru Camp 3rd Season".into()],
-            english: Some("Laid-Back Camp Season 3".into()),
-            japanese: None,
-        });
-        let candidates = vec![
-            make_node(58855, "Yuru Camp△ Season 3 Specials", "special", false),
-            real,
-        ];
-
-        let best = select_best_candidate(&candidates, "Laid-Back Camp", Some(3));
-        assert_eq!(best.unwrap().id, 53410);
-    }
-
-    #[test]
-    fn test_special_only_candidate_for_season_returns_none() {
-        let candidates = vec![make_node(
-            58855,
-            "Yuru Camp△ Season 3 Specials",
-            "special",
-            false,
-        )];
-
-        assert!(select_best_candidate(&candidates, "Laid-Back Camp", Some(3)).is_none());
-    }
-
-    #[test]
-    fn test_movie_never_matches_series_query() {
-        let candidates = vec![make_node(38475, "Yuru Camp△ Movie", "movie", false)];
-
-        assert!(select_best_candidate(&candidates, "Yuru Camp", Some(3)).is_none());
-    }
-
-    #[test]
-    fn test_query_builder_adds_season_and_dedupes() {
-        let queries = build_search_queries("Laid-Back Camp", Some(3));
-        assert_eq!(
-            queries,
-            vec![
-                "Laid-Back Camp".to_string(),
-                "Laid-Back Camp Season 3".to_string()
-            ]
-        );
-
-        let already = build_search_queries("Yuru Camp Season 3", Some(3));
-        assert_eq!(already, vec!["Yuru Camp Season 3".to_string()]);
-
-        assert!(build_search_queries("   ", Some(3)).is_empty());
-    }
-
-    #[test]
-    fn test_synonym_matches_base_title() {
-        let mut node = make_node(53410, "Yuru Camp△ Season 3", "tv", false);
-        node.alternative_titles = Some(AlternativeTitles {
-            synonyms: vec!["Laid-Back Camp 3rd Season".into()],
-            english: None,
-            japanese: None,
-        });
-        let candidates = vec![node];
-
-        let best = select_best_candidate(&candidates, "Laid-Back Camp", Some(3));
-        assert_eq!(best.unwrap().id, 53410);
-    }
-
-    #[test]
-    fn seed_query_drops_year_and_dangling_article() {
-        assert_eq!(
-            seed_query_from_title("Laid-Back Camp the Movie (2022)"),
-            "laid back camp"
-        );
-        assert_eq!(seed_query_from_title("Yuru Camp△ Season 2"), "yuru camp");
-        assert_eq!(seed_query_from_title(""), "");
-    }
-
-    #[test]
-    fn seed_query_strips_filename_and_release_tags() {
-        // Real stored record: the AI title pass kept the whole filename.
-        // MAL matches literally, so hyphens must survive as separators.
-        assert_eq!(
-            seed_query_from_title("Laid-Back Camp - The Movie (2022) [Japanese] [1080p].mkv"),
-            "laid back camp"
-        );
-        assert_eq!(
-            seed_query_from_title("Laid-Back Camp - S03E01 [Japanese] [1080p].mkv"),
-            "laid back camp"
-        );
-        assert_eq!(seed_query_from_title("Yuru Camp△ Season 2"), "yuru camp");
-    }
-}
+mod tests;

@@ -19,6 +19,26 @@ pub struct ResolvedAnime {
 /// produced by [`build_search_queries`] is tried, results are merged (deduped
 /// by MAL id), and the best candidate is selected once. Searching only the
 /// base title is what previously lost sequel entries such as "Season 3".
+async fn fetch_merged_candidates(client: &MalClient, queries: Vec<String>) -> Vec<MalAnimeNode> {
+    let mut merged = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for query in queries {
+        let Ok(nodes) = client.search_anime(&query).await.map_err(|e| {
+            super::handler::mal_eprintln(format!(
+                "[sys-chronicle-mal] MAL search failed for query \"{query}\": {e}"
+            ));
+        }) else {
+            continue;
+        };
+        for node in nodes {
+            if seen.insert(node.id) {
+                merged.push(node);
+            }
+        }
+    }
+    merged
+}
+
 pub async fn resolve_anime(
     client: &MalClient,
     media_path: &str,
@@ -27,36 +47,11 @@ pub async fn resolve_anime(
     if let Some(resolved) = resolve_from_override(client, media_path).await? {
         return Ok(Some(resolved));
     }
-
-    // The AI often drops the season; recover it from the folder layout
-    // ("Season 03", "S03") so the season-specific query is still issued.
     let season = info.season.or_else(|| season_from_path(media_path));
-    let queries = build_search_queries(&info.title, season);
-    let mut merged: Vec<MalAnimeNode> = Vec::new();
-    let mut seen = std::collections::HashSet::new();
-
-    for query in queries {
-        match client.search_anime(&query).await {
-            Ok(nodes) => {
-                for node in nodes {
-                    if seen.insert(node.id) {
-                        merged.push(node);
-                    }
-                }
-            }
-            Err(e) => {
-                super::handler::mal_eprintln(format!(
-                    "[sys-chronicle-mal] MAL search failed for query \"{}\": {}",
-                    query, e
-                ));
-            }
-        }
-    }
-
+    let merged = fetch_merged_candidates(client, build_search_queries(&info.title, season)).await;
     if merged.is_empty() {
         return Ok(None);
     }
-
     let Some(anime) = select_best_candidate(&merged, &info.title, info.season).cloned() else {
         return Ok(None);
     };

@@ -1,6 +1,6 @@
 ---
 name: rbuild
-description: Offloads Rust crate and workspace compilation and verification (check/clippy/test) to remote GitHub Codespaces runners with zero local CPU overhead, persistent SSD caching, and automatic binary retrieval.
+description: Offloads Rust crate and workspace compilation and static/test gates (check/clippy/test) to remote GitHub Codespaces runners with zero local CPU overhead, persistent SSD caching, and automatic binary retrieval. These gates are not runtime verification.
 ---
 
 # rbuild — Remote Rust Compiler
@@ -14,8 +14,8 @@ Use `rbuild` whenever you need to compile a Rust project, crate, or binary witho
 - **Heavy Crates**: Compiling projects with large dependency trees (Tokio, Axum, Bevy, Serde, Syn, Wasm, etc.) where local compilation takes several minutes or pegs all CPU cores.
 - **Resource Conservation**: Compiling code without maxing local CPU cores or causing fan noise and thermal throttling.
 - **Incremental Fast Builds**: Making iterative changes to code while taking advantage of persistent remote `target/` directories and `sccache` hits.
-- **Autonomous Agent Workflows**: Any AI agent tasked with building or verifying a Rust project can run `rbuild` directly.
-- **Remote Verification**: Run `cargo check`, `cargo clippy`, or `cargo test` on the remote runner with `rbuild --check`, `--clippy`, or `--test` (no binary download).
+- **Autonomous Agent Workflows**: Any AI agent tasked with building or running quality gates on a Rust project can run `rbuild` directly.
+- **Remote Quality Gates**: Run `cargo check`, `cargo clippy`, or `cargo test` on the remote runner with `rbuild --check`, `--clippy`, or `--test` (no binary download). These are gates, not runtime verification; exercise the built binary/UI separately.
 
 ### Local vs Remote Decision Rule (Quota Awareness)
 - **Do It Local If**:
@@ -98,7 +98,7 @@ rbuild ssh
 rbuild clean
 ```
 
-### 10. Remote Verification (no binary download)
+### 10. Remote Quality Gates (no binary download; not runtime verification)
 ```bash
 # Run `cargo check --all-targets` on the remote runner
 rbuild --check

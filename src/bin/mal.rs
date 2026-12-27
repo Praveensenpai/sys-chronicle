@@ -267,6 +267,46 @@ fn folder_from_path(path: &str) -> std::path::PathBuf {
     }
 }
 
+fn print_overrides(overrides: &sys_chronicle::mal::AnimeOverrides, json: bool) -> Result<()> {
+    if json {
+        println!("{}", serde_json::to_string_pretty(overrides.entries())?);
+        return Ok(());
+    }
+    if overrides.entries().is_empty() {
+        println!("No folder overrides configured.");
+        return Ok(());
+    }
+    for entry in overrides.entries() {
+        let specials = entry
+            .specials_mal_anime_id
+            .map(|s| format!(" [specials: {s}]"))
+            .unwrap_or_default();
+        println!(
+            "{} -> {} ({}){}",
+            entry.folder, entry.mal_anime_id, entry.canonical_title, specials
+        );
+    }
+    Ok(())
+}
+
+fn remove_override(
+    overrides: &mut sys_chronicle::mal::AnimeOverrides,
+    folder: &std::path::Path,
+    json: bool,
+) -> Result<()> {
+    let Some(removed) = overrides.remove(folder) else {
+        println!("No override stored for {}", folder.display());
+        return Ok(());
+    };
+    overrides.save()?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&removed)?);
+    } else {
+        println!("✔ Removed override for {}", removed.folder);
+    }
+    Ok(())
+}
+
 async fn run_map(
     path: Option<String>,
     id: Option<u64>,
@@ -275,81 +315,39 @@ async fn run_map(
     json: bool,
 ) -> Result<()> {
     let mut overrides = sys_chronicle::mal::AnimeOverrides::load()?;
-
     if list {
-        if json {
-            println!("{}", serde_json::to_string_pretty(overrides.entries())?);
-        } else if overrides.entries().is_empty() {
-            println!("No folder overrides configured.");
-        } else {
-            for entry in overrides.entries() {
-                println!(
-                    "{} -> {} ({}){}",
-                    entry.folder,
-                    entry.mal_anime_id,
-                    entry.canonical_title,
-                    entry
-                        .specials_mal_anime_id
-                        .map(|s| format!(" [specials: {}]", s))
-                        .unwrap_or_default()
-                );
-            }
-        }
-        return Ok(());
+        return print_overrides(&overrides, json);
     }
-
     let Some(raw_path) = path else {
         anyhow::bail!("A path is required. Usage: sys-chronicle-mal map <path> --id <mal_id>");
     };
     let folder = folder_from_path(&raw_path);
-
     if remove {
-        match overrides.remove(&folder) {
-            Some(removed) => {
-                overrides.save()?;
-                if json {
-                    println!("{}", serde_json::to_string_pretty(&removed)?);
-                } else {
-                    println!("✔ Removed override for {}", removed.folder);
-                }
-            }
-            None => println!("No override stored for {}", folder.display()),
-        }
-        return Ok(());
+        return remove_override(&mut overrides, &folder, json);
     }
-
     let Some(anime_id) = id else {
         anyhow::bail!("An anime id is required. Usage: sys-chronicle-mal map <path> --id <mal_id>");
     };
-
     let mut config = MalAuth::load_config()?;
     let token = MalAuth::get_valid_token(&mut config).await?;
     let client = MalClient::new(token)?;
     let anime = client.get_anime(anime_id).await?;
-
-    let total = if anime.num_episodes > 0 {
-        Some(anime.num_episodes)
-    } else {
-        None
-    };
+    let total = (anime.num_episodes > 0).then_some(anime.num_episodes);
     let entry = overrides.set(&folder, anime.id, &anime.title, total);
     overrides.save()?;
     let touched =
         sys_chronicle::mal::overrides::reassign_history(&folder, anime.id, &anime.title, total)?;
-
     if json {
         println!("{}", serde_json::to_string_pretty(&entry)?);
     } else {
+        let suffix = if touched > 0 {
+            format!("; updated {touched} history record(s)")
+        } else {
+            String::new()
+        };
         println!(
             "✔ Bound {} -> {} ({}){}",
-            entry.folder,
-            anime.id,
-            anime.title,
-            if touched > 0 {
-                format!("; updated {} history record(s)", touched)
-            } else {
-                String::new()
-            }
+            entry.folder, anime.id, anime.title, suffix
         );
     }
     Ok(())

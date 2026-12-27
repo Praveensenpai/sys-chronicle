@@ -81,145 +81,119 @@ enum Commands {
     },
 }
 
+async fn run_daemon(interval: u64) -> Result<()> {
+    println!(
+        "[sys-chronicle daemon v{} starting]",
+        env!("CARGO_PKG_VERSION")
+    );
+    println!("[+] Logging to: {:?}", LogWriter::get_logs_dir());
+    if let Ok(dir) = plugin::PluginDispatcher::ensure_plugins_dir() {
+        println!("[+] Plugins directory: {:?}", dir);
+    }
+    let running = Arc::new(AtomicBool::new(true));
+    let mut window_mon = WindowMonitor::new(LogWriter::new()?);
+    let mut power_mon = PowerMonitor::new(LogWriter::new()?);
+    let mut metrics_mon = MetricsMonitor::new(LogWriter::new()?, interval);
+    let mut mpv_mon = MpvMonitor::new(LogWriter::new()?);
+    let (r_win, r_pow, r_met, r_mpv) = (
+        Arc::clone(&running),
+        Arc::clone(&running),
+        Arc::clone(&running),
+        Arc::clone(&running),
+    );
+    let h_win = tokio::spawn(async move {
+        let _ = window_mon.run(r_win).await;
+    });
+    let h_pow = tokio::spawn(async move {
+        let _ = power_mon.run(r_pow).await;
+    });
+    let h_met = tokio::spawn(async move {
+        let _ = metrics_mon.run(r_met).await;
+    });
+    let h_mpv = tokio::spawn(async move {
+        let _ = mpv_mon.run(r_mpv).await;
+    });
+    println!("[+] Monitors initialized. Press Ctrl+C to stop.");
+    signal::ctrl_c().await?;
+    println!("\n[!] Shutdown signal received, terminating daemon...");
+    running.store(false, Ordering::SeqCst);
+    let _ = tokio::join!(h_win, h_pow, h_met, h_mpv);
+    println!("[+] Daemon stopped gracefully.");
+    Ok(())
+}
+
+fn print_plain_status() {
+    println!("=== SysChronicle Status ===");
+    match WindowMonitor::get_current_window() {
+        Some((cls, title)) => println!("Active Window: {cls} (\"{title}\")"),
+        None => println!("Active Window: None / Idle"),
+    }
+    match PowerMonitor::read_current_state() {
+        Some(pow) => {
+            let ac_str = if pow.ac_online {
+                "Plugged"
+            } else {
+                "Unplugged"
+            };
+            let health_str = match (pow.health_pct, pow.cycle_count) {
+                (Some(h), Some(c)) => format!(" | Health: {h:.1}% ({c} cycles)"),
+                (Some(h), None) => format!(" | Health: {h:.1}%"),
+                (None, Some(c)) => format!(" | Cycles: {c}"),
+                (None, None) => String::new(),
+            };
+            println!(
+                "Battery: {}% ({}, {}){health_str}",
+                pow.capacity, pow.status, ac_str
+            );
+        }
+        None => println!("Battery: Unknown / Desktop"),
+    }
+    let mut sys = System::new_all();
+    let metrics = MetricsMonitor::sample_metrics(&mut sys);
+    println!(
+        "CPU Load: {:.1}% | RAM: {:.1}% ({} / {} MB)",
+        metrics.cpu_pct, metrics.ram_pct, metrics.ram_used_mb, metrics.ram_total_mb
+    );
+    let volume = metrics
+        .disk_label
+        .as_deref()
+        .map(|v| format!(" | {v}"))
+        .unwrap_or_default();
+    println!(
+        "Disk Usage: {:.1}% ({} / {} GB){volume}",
+        metrics.disk_pct, metrics.disk_used_gb, metrics.disk_total_gb
+    );
+    println!("Top Applications: {}", metrics.top_apps.join(", "));
+}
+
+fn print_report(date: Option<String>, days: usize) -> Result<()> {
+    let title_date = date
+        .clone()
+        .unwrap_or_else(|| Local::now().format("%Y-%m-%d").to_string());
+    let events = match date {
+        Some(d) => LogWriter::read_events_for_date(&d)?,
+        None => LogWriter::read_recent_events(days)?,
+    };
+    println!("{}", generate_ai_report(&events, &title_date));
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
     let command = cli.command.unwrap_or(Commands::Status {
         plain: !std::io::stdout().is_terminal(),
     });
-
     match command {
-        Commands::Daemon { interval } => {
-            println!(
-                "[sys-chronicle daemon v{} starting]",
-                env!("CARGO_PKG_VERSION")
-            );
-            println!("[+] Logging to: {:?}", LogWriter::get_logs_dir());
-            if let Ok(dir) = plugin::PluginDispatcher::ensure_plugins_dir() {
-                println!("[+] Plugins directory: {:?}", dir);
-            }
-
-            let running = Arc::new(AtomicBool::new(true));
-            let r_win = Arc::clone(&running);
-            let r_pow = Arc::clone(&running);
-            let r_met = Arc::clone(&running);
-            let r_mpv = Arc::clone(&running);
-
-            let w_writer = LogWriter::new()?;
-            let p_writer = LogWriter::new()?;
-            let m_writer = LogWriter::new()?;
-            let mpv_writer = LogWriter::new()?;
-
-            let mut window_mon = WindowMonitor::new(w_writer);
-            let mut power_mon = PowerMonitor::new(p_writer);
-            let mut metrics_mon = MetricsMonitor::new(m_writer, interval);
-            let mut mpv_mon = MpvMonitor::new(mpv_writer);
-
-            let h_win = tokio::spawn(async move {
-                let _ = window_mon.run(r_win).await;
-            });
-            let h_pow = tokio::spawn(async move {
-                let _ = power_mon.run(r_pow).await;
-            });
-            let h_met = tokio::spawn(async move {
-                let _ = metrics_mon.run(r_met).await;
-            });
-            let h_mpv = tokio::spawn(async move {
-                let _ = mpv_mon.run(r_mpv).await;
-            });
-
-            println!("[+] Monitors initialized. Press Ctrl+C to stop.");
-            signal::ctrl_c().await?;
-            println!("\n[!] Shutdown signal received, terminating daemon...");
-
-            running.store(false, Ordering::SeqCst);
-            let _ = tokio::join!(h_win, h_pow, h_met, h_mpv);
-            println!("[+] Daemon stopped gracefully.");
+        Commands::Daemon { interval } => run_daemon(interval).await?,
+        Commands::Status { plain: true } => print_plain_status(),
+        Commands::Status { plain: false } => tui::run_status_tui()?,
+        Commands::Summary { date, days } | Commands::Export { date, days } => {
+            print_report(date, days)?
         }
-        Commands::Status { plain } => {
-            if plain {
-                println!("=== SysChronicle Status ===");
-                if let Some((cls, title)) = WindowMonitor::get_current_window() {
-                    println!("Active Window: {} (\"{}\")", cls, title);
-                } else {
-                    println!("Active Window: None / Idle");
-                }
-
-                if let Some(pow) = PowerMonitor::read_current_state() {
-                    let ac_str = if pow.ac_online {
-                        "Plugged"
-                    } else {
-                        "Unplugged"
-                    };
-                    let health_str = match (pow.health_pct, pow.cycle_count) {
-                        (Some(h), Some(c)) => format!(" | Health: {:.1}% ({} cycles)", h, c),
-                        (Some(h), None) => format!(" | Health: {:.1}%", h),
-                        (None, Some(c)) => format!(" | Cycles: {}", c),
-                        (None, None) => String::new(),
-                    };
-                    println!(
-                        "Battery: {}% ({}, {}){}",
-                        pow.capacity, pow.status, ac_str, health_str
-                    );
-                } else {
-                    println!("Battery: Unknown / Desktop");
-                }
-
-                let mut sys = System::new_all();
-                let metrics = MetricsMonitor::sample_metrics(&mut sys);
-                println!(
-                    "CPU Load: {:.1}% | RAM: {:.1}% ({} / {} MB)",
-                    metrics.cpu_pct, metrics.ram_pct, metrics.ram_used_mb, metrics.ram_total_mb
-                );
-                println!(
-                    "Disk Usage: {:.1}% ({} / {} GB){}",
-                    metrics.disk_pct,
-                    metrics.disk_used_gb,
-                    metrics.disk_total_gb,
-                    match &metrics.disk_label {
-                        Some(volume) => format!(" | {volume}"),
-                        None => String::new(),
-                    }
-                );
-                println!("Top Applications: {}", metrics.top_apps.join(", "));
-            } else {
-                tui::run_status_tui()?;
-            }
-        }
-        Commands::Summary { date, days } => {
-            let title_date = date
-                .clone()
-                .unwrap_or_else(|| Local::now().format("%Y-%m-%d").to_string());
-            let events = if let Some(d) = date {
-                LogWriter::read_events_for_date(&d)?
-            } else {
-                LogWriter::read_recent_events(days)?
-            };
-
-            let report = generate_ai_report(&events, &title_date);
-            println!("{}", report);
-        }
-        Commands::Export { date, days } => {
-            let title_date = date
-                .clone()
-                .unwrap_or_else(|| Local::now().format("%Y-%m-%d").to_string());
-            let events = if let Some(d) = date {
-                LogWriter::read_events_for_date(&d)?
-            } else {
-                LogWriter::read_recent_events(days)?
-            };
-
-            let report = generate_ai_report(&events, &title_date);
-            println!("{}", report);
-        }
-        Commands::InstallService => {
-            service::install_user_service()?;
-        }
-        Commands::Update { check, force } => {
-            updater::run_update(check, force).await?;
-        }
+        Commands::InstallService => service::install_user_service()?,
+        Commands::Update { check, force } => updater::run_update(check, force).await?,
     }
-
     Ok(())
 }
 

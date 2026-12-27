@@ -9,7 +9,7 @@ description: >-
 
 # `karakuri` Skill: AI Codebase & Skill Repository Orchestrator
 
-The `karakuri` skill instructs AI coding agents on how to leverage the standalone native [`karakuri`](https://github.com/Praveensenpai/karakuri) CLI to enforce architectural guardrails, maintain AI-first living indexes, and ensure cross-agent skill parity.
+The `karakuri` skill instructs AI coding agents on how to use the standalone native [`karakuri`](https://github.com/Praveensenpai/karakuri) CLI to enforce architectural guardrails, maintain AI-first living indexes, and ensure cross-agent skill parity.
 
 ---
 
@@ -19,8 +19,8 @@ Agents MUST invoke `karakuri` commands during the following development lifecycl
 
 1. **Project Entry (Mandatory Latest Rules & Skills Update)**:
    - Before planning or editing code in any project, run `karakuri update`, `karakuri ensure .`, `karakuri install -g -r -y`, and (when local rule files exist) `karakuri install -p -r -y` so outdated rules and skills are replaced with the latest embedded versions.
-2. **Phase 1 Verification (Mandatory Audit)**:
-   - Before declaring any coding task, refactor, or bug fix complete, run `karakuri audit .` to guarantee zero line bloat, nesting violations, or clippy warnings.
+2. **Phase 1 Quality Gate (Mandatory Audit)**:
+   - Before declaring any coding task, refactor, or bug fix complete, run `karakuri audit .` to guarantee zero line bloat, nesting violations, or clippy warnings. This is a static quality gate, not runtime verification; pair it with the live checks in `systematic-code-verification`.
 3. **End-of-Iteration Indexing (Mandatory Digest)**:
    - Whenever source files, structs, enums, or functions are created, renamed, or modified, run `karakuri digest .` to automatically synchronize `CODEBASE.md`.
 4. **Multi-Agent Setup & Sync**:
@@ -152,9 +152,29 @@ Do not install blindly. On project entry:
 
 ---
 
+### 2.6 Full Workflow (`karakuri full`)
+Runs all five project-entry and verification steps in order, stopping immediately on failure:
+
+```bash
+# Interactive confirmation before running all steps
+karakuri full
+
+# Non-interactive (skips confirmation prompt)
+karakuri full --yes
+```
+
+Sequence executed:
+1. `karakuri update` (if the binary is replaced, re-executes the updated binary with `KARAKURI_SKIP_UPDATE=1` so Steps 2–5 use the latest embedded rules and skills).
+2. `karakuri ensure .` (generic + stack-matching skills only).
+3. `karakuri install -g -r -y` and `karakuri install -p -r -y` (global and project rule files).
+4. `karakuri digest .` (writes updated `CODEBASE.md`).
+5. `karakuri audit .` (prints report and exits with code 1 if violations exist).
+
+---
+
 ## 3. Autonomous Closed-Loop Workflows for Agents
 
-### Workflow A: Pre-Completion Verification Loop
+### Workflow A: Pre-Completion Quality Gate Loop
 Before ending a coding iteration:
 1. Run `karakuri audit .`.
 2. If violations are reported (exit code 1):
@@ -163,6 +183,7 @@ Before ending a coding iteration:
    - Fix all clippy warnings.
 3. Re-run `karakuri audit .` until terminal output proves:
    `✔ All clean-code rules and documentation standards satisfied!`.
+4. This audit is a static quality gate only; it never replaces running the real app/binary/UI per `systematic-code-verification`.
 
 ### Workflow B: Mandatory Doc & Semantic Index Update Loop
 At the end of any iteration touching source code, CLI commands, features, or workflows:

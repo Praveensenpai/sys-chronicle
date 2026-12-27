@@ -5,7 +5,9 @@ use ratatui::{
     widgets::{Block, Borders, Gauge, Paragraph, Wrap},
     Frame,
 };
+mod explanation;
 mod format;
+use explanation::build_sync_explanation;
 pub use format::{
     clean_display_title, format_display_filename, format_display_folder, format_time,
     truncate_footer_message,
@@ -80,19 +82,16 @@ fn build_stats_lines(r: &AnimeSyncRecord, max_w: usize) -> Vec<Line<'static>> {
             Span::styled(watch_str, Style::default().fg(Color::Green)),
         ]),
     ];
-
     if let Some(folder_str) = folder_opt {
         lines.push(Line::from(vec![
             Span::styled("Folder:  ", Style::default().fg(Color::DarkGray)),
             Span::styled(folder_str, Style::default().fg(Color::DarkGray)),
         ]));
     }
-
     lines.push(Line::from(vec![
         Span::styled("File:    ", Style::default().fg(Color::DarkGray)),
         Span::styled(file_str, Style::default().fg(Color::Gray)),
     ]));
-
     lines.push(Line::from(vec![
         Span::styled("MAL ID:  ", Style::default().fg(Color::DarkGray)),
         Span::styled(id_label, Style::default().fg(Color::Cyan)),
@@ -101,7 +100,6 @@ fn build_stats_lines(r: &AnimeSyncRecord, max_w: usize) -> Vec<Line<'static>> {
             Style::default().fg(Color::DarkGray),
         ),
     ]));
-
     lines
 }
 
@@ -200,83 +198,6 @@ fn render_gauges(f: &mut Frame, r: &AnimeSyncRecord, pos_area: Rect, watched_are
     f.render_widget(watched_gauge, watched_area);
 }
 
-fn exp_lines(
-    title: &'static str,
-    color: Color,
-    detail: String,
-    note: &'static str,
-) -> Vec<Line<'static>> {
-    vec![
-        Line::from(Span::styled(
-            title,
-            Style::default().fg(color).add_modifier(Modifier::BOLD),
-        )),
-        Line::from(""),
-        Line::from(Span::styled(detail, Style::default().fg(Color::Gray))),
-        Line::from(Span::styled(note, Style::default().fg(Color::DarkGray))),
-    ]
-}
-
-fn build_sync_explanation(r: &AnimeSyncRecord) -> Vec<Line<'static>> {
-    match &r.status {
-        SyncStatus::AheadOnMal { mal_episode } => exp_lines(
-            "⏩ MAL Progress is Ahead!",
-            Color::Cyan,
-            format!(
-                "• You watched Ep {}, but MAL has Ep {}.",
-                r.episode, mal_episode
-            ),
-            "• Protected from downgrade. Press 'f' to force overwrite.",
-        ),
-        SyncStatus::Synced => exp_lines(
-            "✔ Synced with MyAnimeList",
-            Color::Green,
-            format!(
-                "Episode {} recorded on your MyAnimeList account.",
-                r.episode
-            ),
-            if r.watch_pct < 80.0 {
-                "• Synced via MAL progress (local mpv watch < 80%)."
-            } else {
-                "• Your progress is fully synchronized."
-            },
-        ),
-        SyncStatus::ThresholdMet => exp_lines(
-            "⏳ 80% Threshold Reached",
-            Color::Yellow,
-            "Episode completed watch threshold.".into(),
-            "• Press 's' or 'Enter' to sync to MyAnimeList.",
-        ),
-        SyncStatus::Watching => exp_lines(
-            "▶ Watching in Progress",
-            Color::Blue,
-            format!("Currently at {:.1}% unique watch coverage.", r.watch_pct),
-            "• Watch up to 80% to trigger automatic MAL sync.",
-        ),
-        SyncStatus::Failed { error } => vec![
-            Line::from(Span::styled(
-                "✖ Sync Failed",
-                Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-            )),
-            Line::from(""),
-            Line::from(Span::styled(error.clone(), Style::default().fg(Color::Red))),
-            Line::from(Span::styled(
-                "Press 's' to retry manual sync.",
-                Style::default().fg(Color::Yellow),
-            )),
-        ],
-        SyncStatus::NonSyncable { reason } => exp_lines(
-            "⭐ Non-Syncable Media (Not an Anime Episode)",
-            Color::Magenta,
-            format!(
-                "Category: {}. Bonus feature, special, or non-anime.",
-                reason
-            ),
-            "• SysChronicle tracks locally, but skips MAL sync.",
-        ),
-    }
-}
-
 fn render_inspector_top(
     f: &mut Frame,
     area: Rect,
@@ -306,9 +227,15 @@ fn render_inspector_top(
     }
 }
 
+fn footer_hint_line() -> Line<'static> {
+    Line::from(Span::styled(
+        "[s/Enter] Sync  [f] Force  [d] Remove  [l] Load More  [r] Refresh",
+        Style::default().fg(Color::DarkGray),
+    ))
+}
+
 fn render_status_footer(f: &mut Frame, area: Rect, state: &MediaTabState) {
-    let is_syncing = state.sync_rx.is_some();
-    let status_text = if is_syncing {
+    let status_text = if state.sync_rx.is_some() {
         let msg = state
             .status_message
             .as_ref()
@@ -321,31 +248,25 @@ fn render_status_footer(f: &mut Frame, area: Rect, state: &MediaTabState) {
                 .fg(Color::Yellow)
                 .add_modifier(Modifier::BOLD),
         ))
-    } else if let Some((m, inst)) = &state.status_message {
-        if inst.elapsed() < std::time::Duration::from_secs(5) {
-            let color = if m.starts_with('✔') {
-                Color::LightGreen
-            } else if m.starts_with('✖') {
-                Color::LightRed
-            } else {
-                Color::Yellow
-            };
-            let clean = truncate_footer_message(m, area.width as usize);
-            Line::from(Span::styled(
-                clean,
-                Style::default().fg(color).add_modifier(Modifier::BOLD),
-            ))
+    } else if let Some((m, _)) = state
+        .status_message
+        .as_ref()
+        .filter(|(_, i)| i.elapsed() < std::time::Duration::from_secs(5))
+    {
+        let color = if m.starts_with('✔') {
+            Color::LightGreen
+        } else if m.starts_with('✖') {
+            Color::LightRed
         } else {
-            Line::from(Span::styled(
-                "[s/Enter] Sync  [f] Force  [d] Remove  [l] Load More  [r] Refresh",
-                Style::default().fg(Color::DarkGray),
-            ))
-        }
-    } else {
+            Color::Yellow
+        };
+        let clean = truncate_footer_message(m, area.width as usize);
         Line::from(Span::styled(
-            "[s/Enter] Sync  [f] Force  [d] Remove  [l] Load More  [r] Refresh",
-            Style::default().fg(Color::DarkGray),
+            clean,
+            Style::default().fg(color).add_modifier(Modifier::BOLD),
         ))
+    } else {
+        footer_hint_line()
     };
     f.render_widget(Paragraph::new(status_text), area);
 }

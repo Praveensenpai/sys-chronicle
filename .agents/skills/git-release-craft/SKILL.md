@@ -211,8 +211,8 @@ If any workflow fails (`conclusion: failure`):
    - GitHub Actions permission issues (`contents: write`).
 3. **Fix Immediately**:
    Apply code or workflow fixes directly in the workspace.
-4. **Verify Locally**:
-   Run tests and lints locally (`cargo test`, `cargo clippy`, `cargo fmt`).
+4. **Re-run Gates & Live Check**:
+   Run tests and lints locally (`cargo test`, `cargo clippy`, `cargo fmt`) as quality gates, then exercise the built binary/UI on the affected path to verify the fix live.
 5. **Update Release Tag & Re-Push**:
    ```bash
    git add -A

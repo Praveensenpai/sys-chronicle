@@ -169,58 +169,49 @@ async fn download_and_extract(url: &str, temp_dir: &Path) -> Result<()> {
     Ok(())
 }
 
+fn print_update_check(is_upgrade: bool, current_raw: &str, remote_tag: &str) {
+    if is_upgrade {
+        println!(
+            "A new version is available: v{current_raw} -> {remote_tag} (run `sys-chronicle update` to upgrade)"
+        );
+    } else {
+        println!("Current version v{current_raw} matches latest release {remote_tag}.");
+    }
+}
+
 pub async fn run_update(check_only: bool, force: bool) -> Result<()> {
     let current_raw = env!("CARGO_PKG_VERSION");
     let current_ver = SemVer::parse(current_raw)
         .context("Failed to parse current CARGO_PKG_VERSION as SemVer")?;
-
-    println!(
-        "[+] Checking for updates from GitHub (current: v{})...",
-        current_raw
-    );
+    println!("[+] Checking for updates from GitHub (current: v{current_raw})...");
     let release = fetch_latest_release(REPO).await?;
     let remote_ver =
         SemVer::parse(&release.tag_name).context("Failed to parse remote release tag_name")?;
-
     let is_upgrade = remote_ver.is_newer_than(&current_ver);
     if !is_upgrade && !force {
         println!(
-            "✔ sys-chronicle is already up to date ({}).",
+            "sys-chronicle is already up to date ({}).",
             release.tag_name
         );
         return Ok(());
     }
-
     if check_only {
-        if is_upgrade {
-            println!(
-                "💡 A new version is available: v{} -> {} (run `sys-chronicle update` to upgrade)",
-                current_raw, release.tag_name
-            );
-        } else {
-            println!(
-                "✔ Current version v{} matches latest release {}.",
-                current_raw, release.tag_name
-            );
-        }
+        print_update_check(is_upgrade, current_raw, &release.tag_name);
         return Ok(());
     }
-
     let asset = release
         .assets
         .iter()
         .find(|a| a.name == TARBALL_ASSET)
         .with_context(|| {
             format!(
-                "Release {} missing required asset {}",
-                release.tag_name, TARBALL_ASSET
+                "Release {} missing required asset {TARBALL_ASSET}",
+                release.tag_name
             )
         })?;
-
     let temp_dir =
         std::env::temp_dir().join(format!("sys-chronicle-update-{}", std::process::id()));
     fs::create_dir_all(&temp_dir)?;
-
     let result = perform_upgrade(
         &asset.browser_download_url,
         &temp_dir,

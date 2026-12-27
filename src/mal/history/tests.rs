@@ -91,9 +91,7 @@ fn test_update_progress_monotonic_watched_secs() {
 #[test]
 fn test_upsert_does_not_regress_watched_progress() {
     use crate::monitor::timeline_tracker::PlaybackInterval;
-    let raw = "Non Non Biyori - S01E08 [1080p].mkv";
-    let title = "Non Non Biyori";
-    let ep = 8;
+    let (raw, title, ep) = ("Non Non Biyori - S01E08 [1080p].mkv", "Non Non Biyori", 8);
 
     // Simulate a fully-watched record (written by the threshold handler)
     let mut full = sample(ep, 1437, 1437);
@@ -120,21 +118,9 @@ fn test_upsert_does_not_regress_watched_progress() {
     AnimeSyncHistory::upsert(brief).expect("upsert brief");
 
     let record = AnimeSyncHistory::find_record(raw, title, ep).expect("found");
-    assert!(
-        record.watched_secs >= 1437,
-        "watched_secs must not regress: got {}",
-        record.watched_secs
-    );
-    assert!(
-        record.watch_pct >= 100.0,
-        "watch_pct must not regress: got {}",
-        record.watch_pct
-    );
-    assert_eq!(
-        record.status,
-        SyncStatus::ThresholdMet,
-        "status must not regress to Watching"
-    );
+    assert!(record.watched_secs >= 1437, "got {}", record.watched_secs);
+    assert!(record.watch_pct >= 100.0, "got {}", record.watch_pct);
+    assert_eq!(record.status, SyncStatus::ThresholdMet);
 }
 
 #[test]
@@ -252,56 +238,7 @@ fn test_heals_previously_inflated_synced_record_from_intervals() {
     assert!(reconciled[0].watch_pct < 1.0);
 }
 
-#[test]
-fn test_reconcile_real_user_history_file() {
-    let path = dirs::data_local_dir()
-        .unwrap_or_else(|| PathBuf::from("~/.local/share"))
-        .join("sys-chronicle")
-        .join("anime_sync_history.json");
-
-    if !path.exists() {
-        return;
-    }
-
-    let content = std::fs::read_to_string(&path).expect("read real file");
-    let records: Vec<AnimeSyncRecord> = serde_json::from_str(&content).expect("parse real records");
-    let result = AnimeSyncHistory::deduplicate(records);
-
-    println!("--- Reconciled Output from Real User History File ---");
-    for (i, r) in result.iter().enumerate() {
-        println!(
-            "#{:02} {} Ep {:<2} {:>5.1}% [{}] mal_id={:?}",
-            i + 1,
-            r.canonical_title,
-            r.episode,
-            r.watch_pct,
-            r.status.badge().0,
-            r.mal_anime_id
-        );
-    }
-
-    // The real user file grows over time, so assert structural invariants
-    // instead of frozen record counts or episode numbers.
-    assert!(!result.is_empty(), "reconciled history must not be empty");
-
-    use std::collections::HashSet;
-    let mut seen: HashSet<(String, u32)> = HashSet::new();
-    for r in &result {
-        assert!(
-            r.watch_pct >= 0.0 && r.watch_pct <= 100.0,
-            "watch_pct out of range for {}: {}",
-            r.canonical_title,
-            r.watch_pct
-        );
-        assert!(
-            seen.insert((r.canonical_title.trim().to_lowercase(), r.episode)),
-            "duplicate (title, episode) survived dedup: {} Ep {}",
-            r.canonical_title,
-            r.episode
-        );
-    }
-
-    // Episodes of the same anime stay contiguous and ordered ascending.
+fn assert_episodes_contiguous_ascending(result: &[AnimeSyncRecord]) {
     let mut index = 0;
     while index < result.len() {
         let key = result[index].canonical_title.trim().to_lowercase();
@@ -321,6 +258,32 @@ fn test_reconcile_real_user_history_file() {
         }
         index = end + 1;
     }
+}
+
+#[test]
+fn test_reconcile_real_user_history_file() {
+    let path = dirs::data_local_dir()
+        .unwrap_or_else(|| PathBuf::from("~/.local/share"))
+        .join("sys-chronicle")
+        .join("anime_sync_history.json");
+    if !path.exists() {
+        return;
+    }
+    let content = std::fs::read_to_string(&path).expect("read real file");
+    let records: Vec<AnimeSyncRecord> = serde_json::from_str(&content).expect("parse real records");
+    let result = AnimeSyncHistory::deduplicate(records);
+    assert!(!result.is_empty(), "reconciled history must not be empty");
+    let mut seen: std::collections::HashSet<(String, u32)> = std::collections::HashSet::new();
+    for r in &result {
+        assert!((0.0..=100.0).contains(&r.watch_pct));
+        assert!(
+            seen.insert((r.canonical_title.trim().to_lowercase(), r.episode)),
+            "duplicate survived dedup: {} Ep {}",
+            r.canonical_title,
+            r.episode
+        );
+    }
+    assert_episodes_contiguous_ascending(&result);
 }
 
 #[test]
@@ -361,16 +324,10 @@ fn test_ova_metadata_does_not_leak_to_numbered_season_episodes() {
         .iter()
         .find(|r| r.raw_title.contains("Season 02"))
         .expect("season 2 record found");
-
-    assert_ne!(
-        s2_rec.mal_anime_id,
-        Some(21667),
-        "Season 2 episode must not inherit OVA MAL ID!"
-    );
+    assert_ne!(s2_rec.mal_anime_id, Some(21667));
     assert_ne!(
         s2_rec.mal_title.as_deref(),
-        Some("Non Non Biyori: Okinawa e Ikukoto ni Natta"),
-        "Season 2 episode must not inherit OVA title!"
+        Some("Non Non Biyori: Okinawa e Ikukoto ni Natta")
     );
 }
 

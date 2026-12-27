@@ -1,20 +1,13 @@
-use chrono::{Datelike, Local, NaiveDate, NaiveDateTime};
-use ratatui::{
-    layout::{Constraint, Direction, Layout, Rect},
-    style::{Color, Modifier, Style},
-    text::{Line, Span},
-    widgets::{Block, Borders, List, ListItem, ListState, Paragraph},
-    Frame,
-};
-use std::collections::HashMap;
+use ratatui::widgets::ListState;
 use std::time::Instant;
 
-use super::media_inspector::render_anime_inspector;
-use super::media_modal::{render_delete_modal, render_force_sync_modal};
+pub use super::media_tab_view::render_media_tab;
+#[cfg(test)]
+use super::media_tab_view::{build_rows, MediaRow};
 use crate::mal::{AnimeSyncHistory, AnimeSyncRecord, MalHandler, SyncStatus};
+#[cfg(test)]
+use chrono::NaiveDate;
 
-const TIMESTAMP_FMT: &str = "%Y-%m-%d %H:%M:%S";
-const TITLE_COL_WIDTH: usize = 22;
 pub const PAGE_SIZE: usize = 50;
 
 /// Temporal bucket used to group watching sessions in the anime list.
@@ -44,13 +37,6 @@ impl GroupMode {
             GroupMode::Flat => "Flat",
         }
     }
-}
-
-/// A rendered list entry: either a non-selectable group header, a record index, or Load More.
-enum MediaRow {
-    Header(String),
-    Record(usize),
-    LoadMore(usize),
 }
 
 pub struct MediaTabState {
@@ -175,11 +161,11 @@ impl MediaTabState {
         if count == 0 {
             return;
         }
-        if self.selected_index + 1 < count {
-            self.selected_index += 1;
+        self.selected_index = if self.selected_index + 1 < count {
+            self.selected_index + 1
         } else {
-            self.selected_index = 0;
-        }
+            0
+        };
         if self.is_load_more_selected() {
             self.cover_cache.reset_rendered();
         }
@@ -191,11 +177,11 @@ impl MediaTabState {
         if count == 0 {
             return;
         }
-        if self.selected_index > 0 {
-            self.selected_index -= 1;
+        self.selected_index = if self.selected_index > 0 {
+            self.selected_index - 1
         } else {
-            self.selected_index = count - 1;
-        }
+            count - 1
+        };
         if self.is_load_more_selected() {
             self.cover_cache.reset_rendered();
         }
@@ -203,10 +189,9 @@ impl MediaTabState {
     }
 
     pub fn selected_record(&self) -> Option<&AnimeSyncRecord> {
-        if self.selected_index >= self.visible_count() {
-            return None;
-        }
-        self.records.get(self.selected_index)
+        (self.selected_index < self.visible_count())
+            .then(|| self.records.get(self.selected_index))
+            .flatten()
     }
 
     pub fn selected_group_count(&self) -> usize {
@@ -233,13 +218,11 @@ impl MediaTabState {
             self.set_status("No anime entry selected to remove.".into());
             return;
         };
-
         let result = if remove_all_in_group {
             AnimeSyncHistory::remove_group(&record)
         } else {
             AnimeSyncHistory::remove_record(&record)
         };
-
         match result {
             Ok(removed) if removed > 0 => {
                 self.cover_cache.reset_rendered();
@@ -249,20 +232,18 @@ impl MediaTabState {
                     .as_deref()
                     .unwrap_or(&record.canonical_title);
                 let clean = super::media_inspector::clean_display_title(title);
-                let label = if removed == 1 {
+                let msg = if removed == 1 {
                     format!("✔ Removed \"{clean}\" from history.")
                 } else {
                     format!("✔ Removed {removed} entries for \"{clean}\" from history.")
                 };
-                self.set_status(label);
+                self.set_status(msg);
             }
             Ok(_) => {
                 self.refresh();
                 self.set_status("Entry was already removed from history.".into());
             }
-            Err(err) => {
-                self.set_status(format!("✖ Failed to remove history: {err}"));
-            }
+            Err(err) => self.set_status(format!("✖ Failed to remove history: {err}")),
         }
     }
 
@@ -275,341 +256,69 @@ impl MediaTabState {
             self.set_status("No anime selected to sync.".into());
             return;
         };
-
         if matches!(record.status, SyncStatus::AheadOnMal { .. }) && !force {
             self.confirming_force_sync = true;
             return;
         }
-
         self.confirming_force_sync = false;
         let title = record.canonical_title.clone();
-        self.set_status(format!("Syncing \"{}\" to MAL in background...", title));
-
-        let raw = record.path.unwrap_or(record.raw_title);
-        let duration = record.duration_secs;
-        let watched = record.watched_secs;
-
+        self.set_status(format!("Syncing \"{title}\" to MAL in background..."));
+        let (raw, duration, watched) = (
+            record.path.unwrap_or(record.raw_title),
+            record.duration_secs,
+            record.watched_secs,
+        );
         let (tx, rx) = std::sync::mpsc::channel();
         self.sync_rx = Some(rx);
+        spawn_sync_task(tx, raw, title, duration, watched, force);
+    }
+}
 
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            handle.spawn(async move {
-                let res = MalHandler::sync_media_with_options(&raw, duration, watched, force).await;
-                let outcome = match res {
+fn spawn_sync_task(
+    tx: std::sync::mpsc::Sender<Result<String, String>>,
+    raw: String,
+    title: String,
+    duration: u64,
+    watched: u64,
+    force: bool,
+) {
+    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+        handle.spawn(async move {
+            let outcome =
+                match MalHandler::sync_media_with_options(&raw, duration, watched, force).await {
                     Ok(Some(r)) => {
-                        let ep_label = if r.episode > 0 {
+                        let ep = if r.episode > 0 {
                             format!("Ep {}", r.episode)
                         } else {
-                            "OVA/Special".to_string()
+                            "OVA/Special".into()
                         };
                         Ok(format!(
-                            "✔ Synced \"{}\" {ep_label} to MyAnimeList",
+                            "✔ Synced \"{}\" {ep} to MyAnimeList",
                             r.canonical_title
                         ))
                     }
                     Ok(None) => Err("Could not identify anime title/episode to sync".to_string()),
                     Err(e) => Err(format!("Sync error: {e}")),
                 };
-                let _ = tx.send(outcome);
-            });
-        } else {
-            std::thread::spawn(move || {
-                let mut cmd = std::process::Command::new("sys-chronicle-mal");
-                cmd.arg("sync").arg(&raw);
-                if force {
-                    cmd.arg("--force");
-                }
-                cmd.stdout(std::process::Stdio::null());
-                cmd.stderr(std::process::Stdio::null());
-                let status = cmd.status();
-                let outcome = match status {
-                    Ok(s) if s.success() => Ok(format!("✔ Synced \"{title}\" to MyAnimeList")),
-                    Ok(s) => Err(format!("sys-chronicle-mal exited with status {s}")),
-                    Err(e) => Err(format!("Failed to execute sys-chronicle-mal: {e}")),
-                };
-                let _ = tx.send(outcome);
-            });
-        }
-    }
-}
-
-fn first_of_week(date: NaiveDate) -> NaiveDate {
-    date - chrono::Duration::days(date.weekday().num_days_from_monday() as i64)
-}
-
-fn first_of_month(date: NaiveDate) -> NaiveDate {
-    NaiveDate::from_ymd_opt(date.year(), date.month(), 1).unwrap_or(date)
-}
-
-fn weeks_between(today: NaiveDate, date: NaiveDate) -> i64 {
-    (first_of_week(today) - first_of_week(date)).num_days() / 7
-}
-
-fn months_between(today: NaiveDate, date: NaiveDate) -> i32 {
-    let a = first_of_month(today);
-    let b = first_of_month(date);
-    (a.year() - b.year()) * 12 + a.month() as i32 - b.month() as i32
-}
-
-fn group_label(mode: GroupMode, ts: NaiveDateTime, today: NaiveDate) -> String {
-    let date = ts.date();
-    match mode {
-        GroupMode::Flat => "All Sessions".to_string(),
-        GroupMode::Day => match (today - date).num_days() {
-            0 => "Today".to_string(),
-            1 => "Yesterday".to_string(),
-            _ => date.format("%A, %d %b %Y").to_string(),
-        },
-        GroupMode::Week => match weeks_between(today, date) {
-            0 => format!("This Week (from {})", first_of_week(today).format("%d %b")),
-            1 => format!("Last Week (from {})", first_of_week(date).format("%d %b")),
-            _ => format!("Week of {}", first_of_week(date).format("%d %b %Y")),
-        },
-        GroupMode::Month => match months_between(today, date) {
-            0 => "This Month".to_string(),
-            1 => "Last Month".to_string(),
-            _ => date.format("%B %Y").to_string(),
-        },
-    }
-}
-
-fn parse_timestamp(ts: &str) -> Option<NaiveDateTime> {
-    NaiveDateTime::parse_from_str(ts, TIMESTAMP_FMT).ok()
-}
-
-/// Latest activity timestamp per anime so all episodes of one show stay in a single bucket.
-fn anime_latest_activity(records: &[AnimeSyncRecord]) -> HashMap<String, NaiveDateTime> {
-    let mut latest: HashMap<String, NaiveDateTime> = HashMap::new();
-    for record in records {
-        let Some(ts) = parse_timestamp(&record.last_updated) else {
-            continue;
-        };
-        let key = record.canonical_title.trim().to_lowercase();
-        latest
-            .entry(key)
-            .and_modify(|existing| {
-                if ts > *existing {
-                    *existing = ts;
-                }
-            })
-            .or_insert(ts);
-    }
-    latest
-}
-
-fn build_rows(records: &[AnimeSyncRecord], mode: GroupMode, today: NaiveDate) -> Vec<MediaRow> {
-    if mode == GroupMode::Flat {
-        return (0..records.len()).map(MediaRow::Record).collect();
-    }
-
-    let latest = anime_latest_activity(records);
-    let mut rows = Vec::with_capacity(records.len() + 8);
-    let mut current: Option<String> = None;
-
-    for (index, record) in records.iter().enumerate() {
-        let key = record.canonical_title.trim().to_lowercase();
-        let label = latest
-            .get(&key)
-            .copied()
-            .or_else(|| parse_timestamp(&record.last_updated))
-            .map(|ts| group_label(mode, ts, today))
-            .unwrap_or_else(|| "Unknown Date".to_string());
-
-        if current.as_deref() != Some(label.as_str()) {
-            rows.push(MediaRow::Header(label.clone()));
-            current = Some(label);
-        }
-        rows.push(MediaRow::Record(index));
-    }
-
-    rows
-}
-
-fn header_item(label: &str) -> ListItem<'static> {
-    ListItem::new(Line::from(Span::styled(
-        format!("  {}  ", label),
-        Style::default()
-            .fg(Color::Black)
-            .bg(Color::Magenta)
-            .add_modifier(Modifier::BOLD),
-    )))
-}
-
-fn record_item(record: &AnimeSyncRecord, index: usize, is_sel: bool) -> ListItem<'static> {
-    let cursor = if is_sel { "► " } else { "  " };
-
-    let (badge_text, badge_color) = match &record.status {
-        SyncStatus::AheadOnMal { mal_episode } => (format!("MAL: Ep {}", mal_episode), Color::Cyan),
-        _ => (record.status.badge().0.to_string(), record.status.badge().1),
-    };
-
-    let raw_title = record
-        .mal_title
-        .as_deref()
-        .unwrap_or(&record.canonical_title);
-    let title_clean = super::media_inspector::clean_display_title(raw_title);
-    let title_display = super::truncate_name(&title_clean, TITLE_COL_WIDTH);
-
-    ListItem::new(Line::from(vec![
-        Span::styled(
-            cursor,
-            Style::default().fg(if is_sel {
-                Color::Yellow
-            } else {
-                Color::DarkGray
-            }),
-        ),
-        Span::styled(
-            format!("#{:02} ", index + 1),
-            Style::default().fg(Color::DarkGray),
-        ),
-        Span::styled(
-            format!("{:<width$} ", title_display, width = TITLE_COL_WIDTH),
-            Style::default()
-                .fg(if is_sel { Color::White } else { Color::Gray })
-                .add_modifier(if is_sel {
-                    Modifier::BOLD
-                } else {
-                    Modifier::empty()
-                }),
-        ),
-        Span::styled(
-            format!("Ep {:<2} ", record.episode),
-            Style::default().fg(Color::Yellow),
-        ),
-        Span::styled(
-            format!("{:>5.1}% ", record.watch_pct),
-            Style::default().fg(if record.watch_pct >= 80.0 {
-                Color::Green
-            } else {
-                Color::Blue
-            }),
-        ),
-        Span::styled(
-            format!("[{}]", badge_text),
-            Style::default()
-                .fg(badge_color)
-                .add_modifier(Modifier::BOLD),
-        ),
-    ]))
-}
-
-fn load_more_item(remaining: usize, is_sel: bool) -> ListItem<'static> {
-    let cursor = if is_sel { "► " } else { "  " };
-    let hint = if is_sel { "[Enter / l]" } else { "[l]" };
-    let fg = if is_sel { Color::Yellow } else { Color::Cyan };
-    ListItem::new(Line::from(vec![
-        Span::styled(cursor, Style::default().fg(fg)),
-        Span::styled(
-            format!("+ Load more ({remaining} remaining) "),
-            Style::default().fg(fg).add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(hint, Style::default().fg(Color::DarkGray)),
-    ]))
-}
-
-fn render_empty_media(f: &mut Frame, area: Rect, block: Block<'_>) {
-    let empty_msg = Paragraph::new(vec![
-        Line::from(""),
-        Line::from(Span::styled(
-            "  No media playback history found.",
-            Style::default().fg(Color::DarkGray),
-        )),
-        Line::from(""),
-        Line::from(Span::styled(
-            "  ▶ Play an anime episode in MPV to track unique watch coverage.",
-            Style::default().fg(Color::Gray),
-        )),
-        Line::from(Span::styled(
-            "  ⚡ Once you reach 80% coverage, it automatically logs to MyAnimeList.",
-            Style::default().fg(Color::Yellow),
-        )),
-    ])
-    .block(block);
-    f.render_widget(empty_msg, area);
-}
-
-pub fn render_media_tab(f: &mut Frame, area: Rect, state: &mut MediaTabState) {
-    let chunks = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(52), Constraint::Percentage(48)])
-        .split(area);
-
-    render_anime_list(f, chunks[0], state);
-    render_anime_inspector(f, chunks[1], state);
-
-    if state.confirming_force_sync {
-        render_force_sync_modal(f, area, state);
-    } else if state.confirming_delete {
-        render_delete_modal(f, area, state);
-    }
-}
-
-fn render_anime_list(f: &mut Frame, area: Rect, state: &mut MediaTabState) {
-    let visible = state.visible_count();
-    let total = state.records.len();
-    let remaining = state.remaining_count();
-    let count_label = if remaining > 0 {
-        format!("{visible}/{total}")
-    } else {
-        format!("{total}")
-    };
-    let block = Block::default()
-        .title(format!(
-            " 🎬 Anime & Media Chronicle ({count_label}) [Group: {} (g)] ",
-            state.group_mode.label()
-        ))
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::Cyan));
-
-    if state.records.is_empty() {
-        render_empty_media(f, area, block);
+            let _ = tx.send(outcome);
+        });
         return;
     }
-
-    let mut rows = build_rows(
-        &state.records[..visible],
-        state.group_mode,
-        Local::now().date_naive(),
-    );
-    if remaining > 0 {
-        rows.push(MediaRow::LoadMore(remaining));
-    }
-
-    let mut items: Vec<ListItem> = Vec::with_capacity(rows.len());
-    let mut selected_row = None;
-
-    for (row_index, row) in rows.iter().enumerate() {
-        match row {
-            MediaRow::Header(label) => items.push(header_item(label)),
-            MediaRow::Record(record_index) => {
-                let is_sel = *record_index == state.selected_index;
-                if is_sel {
-                    selected_row = Some(row_index);
-                }
-                items.push(record_item(
-                    &state.records[*record_index],
-                    *record_index,
-                    is_sel,
-                ));
-            }
-            MediaRow::LoadMore(rem) => {
-                let is_sel = state.is_load_more_selected();
-                if is_sel {
-                    selected_row = Some(row_index);
-                }
-                items.push(load_more_item(*rem, is_sel));
-            }
+    std::thread::spawn(move || {
+        let mut cmd = std::process::Command::new("sys-chronicle-mal");
+        cmd.arg("sync").arg(&raw);
+        if force {
+            cmd.arg("--force");
         }
-    }
-
-    state.list_state.select(selected_row);
-
-    let list = List::new(items)
-        .block(block)
-        .highlight_style(Style::default().bg(Color::Rgb(30, 35, 50)));
-
-    f.render_stateful_widget(list, area, &mut state.list_state);
+        cmd.stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        let outcome = match cmd.status() {
+            Ok(s) if s.success() => Ok(format!("✔ Synced \"{title}\" to MyAnimeList")),
+            Ok(s) => Err(format!("sys-chronicle-mal exited with status {s}")),
+            Err(e) => Err(format!("Failed to execute sys-chronicle-mal: {e}")),
+        };
+        let _ = tx.send(outcome);
+    });
 }
 
 #[cfg(test)]

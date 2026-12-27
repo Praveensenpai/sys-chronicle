@@ -15,11 +15,11 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 
 ## 3. Module & Interface Skeleton
 
-### `src/bin/mal.rs` (Role: general, Lines: 381)
+### `src/bin/mal.rs` (Role: general, Lines: 379)
 - **Responsibility**: Core general logic in src/bin/mal.rs
 - **Imports**: use anyhow :: { Context , Result } , use chrono :: { DateTime , Local , TimeZone } , use clap :: { Parser , Subcommand } , use std :: env , use std :: io :: { self , IsTerminal , Write } , use sys_chronicle :: mal :: { AnimeParser , GeminiParser , MalAuth , MalClient , MalHandler } 
 
-### `src/exporter/ai.rs` (Role: general, Lines: 333)
+### `src/exporter/ai.rs` (Role: general, Lines: 330)
 - **Responsibility**: Core general logic in src/exporter/ai.rs
 - **Imports**: use std :: collections :: BTreeMap , use crate :: logger :: ActivityEvent , use super :: format :: { clean_window_title , display_app_name , extract_short_time , format_duration , top_app_name , } , use super :: metrics 
 - **Public Functions & Signatures**:
@@ -38,7 +38,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn clean_window_title (title : & str , _app_class : & str) -> String
   ```
 
-### `src/exporter/metrics.rs` (Role: general, Lines: 228)
+### `src/exporter/metrics.rs` (Role: general, Lines: 234)
 - **Responsibility**: Core general logic in src/exporter/metrics.rs
 - **Imports**: use crate :: logger :: ActivityEvent , use super :: format :: extract_short_time 
 - **Public Functions & Signatures**:
@@ -86,11 +86,11 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn read_events_for_date_range (start_date : & str , end_date : & str ,) -> Result < Vec < ActivityEvent > >
   ```
 
-### `src/main.rs` (Role: general, Lines: 257)
+### `src/main.rs` (Role: general, Lines: 231)
 - **Responsibility**: Core general logic in src/main.rs
 - **Imports**: use anyhow :: Result , use chrono :: Local , use clap :: { ArgAction , Parser , Subcommand } , use std :: io :: IsTerminal , use std :: sync :: atomic :: { AtomicBool , Ordering } , use std :: sync :: Arc , use sysinfo :: System , use tokio :: signal , use exporter :: generate_ai_report , use logger :: LogWriter , use monitor :: { MetricsMonitor , MpvMonitor , PowerMonitor , WindowMonitor } 
 
-### `src/mal/auth.rs` (Role: general, Lines: 258)
+### `src/mal/auth.rs` (Role: general, Lines: 252)
 - **Responsibility**: Core general logic in src/mal/auth.rs
 - **Imports**: use anyhow :: { Context , Result } , use chrono :: { Duration as ChronoDuration , Local } , use rand :: { distributions :: Alphanumeric , Rng } , use reqwest :: Client , use serde :: { Deserialize , Serialize } , use std :: fs , use std :: path :: PathBuf , use std :: process :: Command , use tokio :: io :: { AsyncReadExt , AsyncWriteExt } , use tokio :: net :: TcpListener , use url :: Url 
 - **Types & Enums**:
@@ -109,7 +109,11 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   async fn get_valid_token (config : & mut MalConfig) -> Result < String >
   ```
 
-### `src/mal/candidate.rs` (Role: general, Lines: 489)
+### `src/mal/candidate/tests.rs` (Role: general, Lines: 136)
+- **Responsibility**: Core general logic in src/mal/candidate/tests.rs
+- **Imports**: use super :: * , use crate :: mal :: client :: { AlternativeTitles , UserListStatus } 
+
+### `src/mal/candidate.rs` (Role: general, Lines: 337)
 - **Responsibility**: Core general logic in src/mal/candidate.rs
 - **Imports**: use super :: client :: { MalAnimeNode , MediaKind } , use regex :: Regex 
 - **Types & Enums**:
@@ -128,7 +132,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn select_best_candidate < 'a > (candidates : & 'a [MalAnimeNode] , query_title : & str , target_season : Option < u32 > ,) -> Option < & 'a MalAnimeNode >
   ```
 
-### `src/mal/classifier.rs` (Role: general, Lines: 232)
+### `src/mal/classifier.rs` (Role: general, Lines: 222)
 - **Responsibility**: Core general logic in src/mal/classifier.rs
 - **Imports**: use anyhow :: Result , use regex :: Regex , use std :: path :: Path , use super :: gemini :: GeminiParser , use super :: parser :: AnimeInfo 
 - **Types & Enums**:
@@ -171,7 +175,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   async fn update_episode_progress (& self , anime_id : u64 , episode : u32 , total_episodes : u32 ,) -> Result < UserListStatus >
   ```
 
-### `src/mal/gemini.rs` (Role: general, Lines: 304)
+### `src/mal/gemini.rs` (Role: general, Lines: 243)
 - **Responsibility**: Core general logic in src/mal/gemini.rs
 - **Imports**: use anyhow :: { Context , Result } , use reqwest :: Client , use serde :: { Deserialize , Serialize } , use std :: time :: Duration , use super :: parser :: AnimeInfo 
 - **Types & Enums**:
@@ -187,9 +191,13 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   async fn parse (& self , raw_input : & str) -> Result < Option < AnimeInfo > >
   ```
 
-### `src/mal/handler.rs` (Role: general, Lines: 426)
+### `src/mal/handler/record.rs` (Role: general, Lines: 169)
+- **Responsibility**: Core general logic in src/mal/handler/record.rs
+- **Imports**: use chrono :: Local , use super :: mal_println , use crate :: mal :: client :: MalAnimeNode , use crate :: mal :: history :: { AnimeSyncHistory , AnimeSyncRecord , SyncStatus } , use crate :: mal :: parser :: AnimeInfo 
+
+### `src/mal/handler.rs` (Role: general, Lines: 263)
 - **Responsibility**: Core general logic in src/mal/handler.rs
-- **Imports**: use anyhow :: { Context , Result } , use chrono :: Local , use std :: io :: { self , Read } , use std :: process :: Command , use super :: auth :: MalAuth , use super :: client :: MalClient , use super :: gemini :: GeminiParser , use super :: history :: { AnimeSyncHistory , AnimeSyncRecord , SyncStatus } , use super :: parser :: AnimeParser , use crate :: logger :: ActivityEvent 
+- **Imports**: use anyhow :: { Context , Result } , use std :: io :: { self , Read } , use std :: process :: Command , use record :: { build_synced_record , save_non_syncable_record , MalOutcome } , use super :: auth :: MalAuth , use super :: client :: MalClient , use super :: gemini :: GeminiParser , use super :: history :: { AnimeSyncHistory , AnimeSyncRecord , SyncStatus } , use super :: parser :: AnimeParser , use crate :: logger :: ActivityEvent 
 - **Types & Enums**:
   ```rust
   pub struct MalHandler
@@ -201,23 +209,41 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   async fn sync_media_with_options (raw_media : & str , duration_secs : u64 , watched_secs : u64 , force : bool ,) -> Result < Option < AnimeSyncRecord > >
   ```
 
-### `src/mal/history/tests.rs` (Role: general, Lines: 427)
-- **Responsibility**: Core general logic in src/mal/history/tests.rs
-- **Imports**: use super :: * 
+### `src/mal/history/matching.rs` (Role: general, Lines: 79)
+- **Responsibility**: Core general logic in src/mal/history/matching.rs
+- **Imports**: use std :: path :: Path , use super :: model :: AnimeSyncRecord 
 
-### `src/mal/history.rs` (Role: general, Lines: 715)
-- **Responsibility**: Core general logic in src/mal/history.rs
-- **Imports**: use anyhow :: { Context , Result } , use chrono :: Local , use serde :: { Deserialize , Serialize } , use std :: fs :: { create_dir_all , OpenOptions } , use std :: io :: Write , use std :: path :: PathBuf , use crate :: monitor :: PlaybackInterval 
+### `src/mal/history/model.rs` (Role: general, Lines: 73)
+- **Responsibility**: Core general logic in src/mal/history/model.rs
+- **Imports**: use serde :: { Deserialize , Serialize } , use crate :: monitor :: PlaybackInterval 
 - **Types & Enums**:
   ```rust
   pub enum SyncStatus
   pub struct AnimeSyncRecord
   pub struct ProgressUpdateParams
-  pub struct AnimeSyncHistory
   ```
 - **Public Functions & Signatures**:
   ```rust
   fn badge (& self) -> (& 'static str , ratatui :: style :: Color)
+  ```
+
+### `src/mal/history/reconcile.rs` (Role: general, Lines: 210)
+- **Responsibility**: Core general logic in src/mal/history/reconcile.rs
+- **Imports**: use std :: collections :: HashMap , use super :: { AnimeSyncRecord , SyncStatus } 
+
+### `src/mal/history/tests.rs` (Role: general, Lines: 384)
+- **Responsibility**: Core general logic in src/mal/history/tests.rs
+- **Imports**: use super :: * 
+
+### `src/mal/history.rs` (Role: general, Lines: 337)
+- **Responsibility**: Core general logic in src/mal/history.rs
+- **Imports**: use anyhow :: { Context , Result } , use chrono :: Local , use std :: fs :: { create_dir_all , OpenOptions } , use std :: io :: Write , use std :: path :: PathBuf , use matching :: { belongs_to_same_group , is_exact_record , matches_record } , pub use model :: { AnimeSyncRecord , ProgressUpdateParams , SyncStatus } , use reconcile :: { compute_watch_pct , fill_missing_episode_numbers , higher_status , merge_record_fields , reconcile_records_metadata , sort_deduped_records , } 
+- **Types & Enums**:
+  ```rust
+  pub struct AnimeSyncHistory
+  ```
+- **Public Functions & Signatures**:
+  ```rust
   fn count_group_matches (records : & [AnimeSyncRecord] , target : & AnimeSyncRecord) -> usize
   fn remove_record (target : & AnimeSyncRecord) -> Result < usize >
   fn remove_group (target : & AnimeSyncRecord) -> Result < usize >
@@ -254,7 +280,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn reassign_history_with_meta (folder : & Path , meta : & ReassignMetadata) -> Result < usize >
   ```
 
-### `src/mal/parser.rs` (Role: general, Lines: 220)
+### `src/mal/parser.rs` (Role: general, Lines: 192)
 - **Responsibility**: Core general logic in src/mal/parser.rs
 - **Imports**: use regex :: Regex , use std :: path :: Path 
 - **Types & Enums**:
@@ -267,7 +293,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn parse (raw_name : & str) -> Option < AnimeInfo >
   ```
 
-### `src/mal/resolver.rs` (Role: general, Lines: 129)
+### `src/mal/resolver.rs` (Role: general, Lines: 124)
 - **Responsibility**: Core general logic in src/mal/resolver.rs
 - **Imports**: use anyhow :: Result , use super :: candidate :: { build_search_queries , season_from_path , select_best_candidate } , use super :: client :: { MalAnimeNode , MalClient } , use super :: overrides :: AnimeOverrides , use super :: parser :: AnimeInfo 
 - **Types & Enums**:
@@ -297,7 +323,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn sample_primary_disk () -> Option < DiskSnapshot >
   ```
 
-### `src/monitor/metrics.rs` (Role: general, Lines: 212)
+### `src/monitor/metrics.rs` (Role: general, Lines: 213)
 - **Responsibility**: Core general logic in src/monitor/metrics.rs
 - **Imports**: use anyhow :: Result , use chrono :: Local , use std :: fs , use std :: path :: Path , use std :: sync :: atomic :: { AtomicBool , Ordering } , use std :: sync :: Arc , use sysinfo :: { CpuRefreshKind , ProcessRefreshKind , System } , use tokio :: time :: { sleep , Duration } , use super :: disk :: sample_primary_disk , use super :: process :: collect_app_details , pub use super :: process :: AppDetail , use crate :: logger :: { ActivityEvent , LogWriter } 
 - **Types & Enums**:
@@ -351,7 +377,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn sync_history_progress (params : MpvProgressParams < '_ >)
   ```
 
-### `src/monitor/power.rs` (Role: general, Lines: 202)
+### `src/monitor/power.rs` (Role: general, Lines: 194)
 - **Responsibility**: Core general logic in src/monitor/power.rs
 - **Imports**: use anyhow :: Result , use chrono :: Local , use std :: fs , use std :: path :: Path , use std :: sync :: atomic :: { AtomicBool , Ordering } , use std :: sync :: Arc , use tokio :: time :: { sleep , Duration } , use crate :: logger :: { ActivityEvent , LogWriter } 
 - **Types & Enums**:
@@ -366,7 +392,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   async fn run (& mut self , running : Arc < AtomicBool >) -> Result < () >
   ```
 
-### `src/monitor/process.rs` (Role: general, Lines: 279)
+### `src/monitor/process.rs` (Role: general, Lines: 267)
 - **Responsibility**: Core general logic in src/monitor/process.rs
 - **Imports**: use serde :: { Deserialize , Serialize } , use std :: collections :: { BTreeMap , HashSet } , use std :: fs , use std :: path :: Path , use sysinfo :: { Process , System } 
 - **Types & Enums**:
@@ -406,7 +432,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn check_threshold (& mut self , threshold_pct : f32) -> Option < (u64 , u64 , f32) >
   ```
 
-### `src/monitor/window.rs` (Role: general, Lines: 242)
+### `src/monitor/window.rs` (Role: general, Lines: 234)
 - **Responsibility**: Core general logic in src/monitor/window.rs
 - **Imports**: use anyhow :: Result , use chrono :: Local , use serde :: Deserialize , use std :: env , use std :: os :: unix :: net :: UnixStream as StdUnixStream , use std :: path :: PathBuf , use std :: process :: Command , use std :: sync :: atomic :: { AtomicBool , Ordering } , use std :: sync :: Arc , use tokio :: io :: { AsyncBufReadExt , BufReader } , use tokio :: net :: UnixStream , use tokio :: time :: { sleep , Duration } , use crate :: logger :: { ActivityEvent , LogWriter } 
 - **Types & Enums**:
@@ -444,9 +470,37 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn install_user_service () -> Result < () >
   ```
 
-### `src/tui/media_cover.rs` (Role: tui, Lines: 436)
+### `src/tui/dashboard_tabs.rs` (Role: tui, Lines: 259)
+- **Responsibility**: Core tui logic in src/tui/dashboard_tabs.rs
+- **Imports**: use ratatui :: { layout :: { Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , List , ListItem , Paragraph , Wrap } , Frame , } , use super :: types :: { ActiveTab , TuiState } , use super :: { format_screen_time , truncate_name } , use crate :: monitor :: metrics :: AppDetail 
+
+### `src/tui/dashboard_view.rs` (Role: tui, Lines: 382)
+- **Responsibility**: Core tui logic in src/tui/dashboard_view.rs
+- **Imports**: use chrono :: { DateTime , Local } , use ratatui :: { layout :: { Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , Gauge , Paragraph , Wrap } , Frame , } , use std :: time :: Duration , use super :: dashboard_tabs :: { render_analytics_tab , render_footer , render_live_tab } , use super :: export_view :: { render_export_modal , render_kill_modal } , use super :: format_relative_time , use super :: media_picker :: render_media_picker , use super :: media_tab :: render_media_tab , use super :: types :: { ActiveTab , TuiState } , use crate :: monitor :: metrics :: AppDetail 
+
+### `src/tui/export.rs` (Role: tui, Lines: 318)
+- **Responsibility**: Core tui logic in src/tui/export.rs
+- **Imports**: use anyhow :: Result , use chrono :: { Local , NaiveDate } , use crossterm :: event :: KeyCode , use std :: process :: { Command , Stdio } , use std :: time :: Instant , use super :: types :: { ExportModalState , ExportPreset } , use crate :: exporter :: generate_ai_report , use crate :: logger :: { ActivityEvent , LogWriter } 
+
+### `src/tui/export_view.rs` (Role: tui, Lines: 259)
+- **Responsibility**: Core tui logic in src/tui/export_view.rs
+- **Imports**: use chrono :: { DateTime , Local } , use ratatui :: { layout :: { Alignment , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , Clear , Paragraph } , Frame , } , use super :: centered_rect , use super :: types :: { ExportModalState , ExportPreset } , use crate :: monitor :: metrics :: AppDetail 
+
+### `src/tui/keys.rs` (Role: tui, Lines: 220)
+- **Responsibility**: Core tui logic in src/tui/keys.rs
+- **Imports**: use chrono :: Local , use crossterm :: event :: { KeyCode , KeyEvent , KeyModifiers } , use std :: time :: Instant , use sysinfo :: System , use super :: export :: handle_export_modal_key , use super :: media_kitty , use super :: types :: { ActiveTab , ExportModalState , TuiState } , use crate :: monitor :: metrics :: AppDetail 
+
+### `src/tui/media_cover/halfblock.rs` (Role: tui, Lines: 72)
+- **Responsibility**: Core tui logic in src/tui/media_cover/halfblock.rs
+- **Imports**: use ratatui :: { style :: { Color , Style } , text :: { Line , Span } , } , use std :: path :: Path , use crate :: tui :: media_kitty :: compute_portrait_cells 
+
+### `src/tui/media_cover/tests.rs` (Role: tui, Lines: 24)
+- **Responsibility**: Core tui logic in src/tui/media_cover/tests.rs
+- **Imports**: use super :: * 
+
+### `src/tui/media_cover.rs` (Role: tui, Lines: 348)
 - **Responsibility**: Core tui logic in src/tui/media_cover.rs
-- **Imports**: use ratatui :: { layout :: { Alignment , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , Paragraph } , Frame , } , use sha2 :: { Digest , Sha256 } , use std :: collections :: { HashMap , HashSet } , use std :: path :: { Path , PathBuf } , use std :: sync :: { Arc , Mutex } , use std :: time :: { Duration , Instant } , use super :: media_kitty :: { build_kitty_payload , clear_kitty_graphics , compute_portrait_cells , is_kitty_terminal , write_raw_payload , } , use crate :: mal :: history :: AnimeSyncRecord 
+- **Imports**: use ratatui :: { layout :: { Alignment , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , Paragraph } , Frame , } , use sha2 :: { Digest , Sha256 } , use std :: collections :: { HashMap , HashSet } , use std :: path :: { Path , PathBuf } , use std :: sync :: { Arc , Mutex } , use std :: time :: { Duration , Instant } , use halfblock :: decode_halfblocks , use super :: media_kitty :: { build_kitty_payload , clear_kitty_graphics , is_kitty_terminal , write_raw_payload , } , use crate :: mal :: history :: AnimeSyncRecord 
 - **Types & Enums**:
   ```rust
   pub struct CoverCache
@@ -458,6 +512,10 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn render (& mut self , f : & mut Frame , area : Rect , record : & AnimeSyncRecord)
   fn reset_rendered (& mut self)
   ```
+
+### `src/tui/media_inspector/explanation.rs` (Role: tui, Lines: 84)
+- **Responsibility**: Core tui logic in src/tui/media_inspector/explanation.rs
+- **Imports**: use ratatui :: { style :: { Color , Modifier , Style } , text :: { Line , Span } , } , use crate :: mal :: history :: AnimeSyncRecord , use crate :: mal :: SyncStatus 
 
 ### `src/tui/media_inspector/format.rs` (Role: tui, Lines: 84)
 - **Responsibility**: Core tui logic in src/tui/media_inspector/format.rs
@@ -471,9 +529,9 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn truncate_footer_message (msg : & str , max_width : usize) -> String
   ```
 
-### `src/tui/media_inspector.rs` (Role: tui, Lines: 410)
+### `src/tui/media_inspector.rs` (Role: tui, Lines: 331)
 - **Responsibility**: Core tui logic in src/tui/media_inspector.rs
-- **Imports**: use ratatui :: { layout :: { Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , Gauge , Paragraph , Wrap } , Frame , } , pub use format :: { clean_display_title , format_display_filename , format_display_folder , format_time , truncate_footer_message , } , use super :: media_tab :: MediaTabState , use crate :: mal :: history :: AnimeSyncRecord , use crate :: mal :: SyncStatus 
+- **Imports**: use ratatui :: { layout :: { Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , Gauge , Paragraph , Wrap } , Frame , } , use explanation :: build_sync_explanation , pub use format :: { clean_display_title , format_display_filename , format_display_folder , format_time , truncate_footer_message , } , use super :: media_tab :: MediaTabState , use crate :: mal :: history :: AnimeSyncRecord , use crate :: mal :: SyncStatus 
 - **Public Functions & Signatures**:
   ```rust
   fn render_anime_inspector (f : & mut Frame , area : Rect , state : & mut MediaTabState)
@@ -501,9 +559,9 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn render_delete_modal (f : & mut Frame , area : Rect , state : & MediaTabState)
   ```
 
-### `src/tui/media_picker.rs` (Role: tui, Lines: 470)
+### `src/tui/media_picker.rs` (Role: tui, Lines: 309)
 - **Responsibility**: Core tui logic in src/tui/media_picker.rs
-- **Imports**: use ratatui :: { layout :: { Alignment , Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , Clear , List , ListItem , Paragraph } , Frame , } , use std :: path :: PathBuf , use std :: sync :: mpsc :: { self , Receiver , Sender , TryRecvError } , use std :: time :: { Duration , Instant } , use crate :: mal :: client :: MalAnimeNode , use crate :: mal :: { AnimeOverrides , MalAuth , MalClient } 
+- **Imports**: use std :: path :: PathBuf , use std :: sync :: mpsc :: { self , Receiver , Sender , TryRecvError } , use std :: time :: { Duration , Instant } , use crate :: mal :: client :: MalAnimeNode , use crate :: mal :: { AnimeOverrides , MalAuth , MalClient } , pub use super :: media_picker_view :: render_media_picker 
 - **Types & Enums**:
   ```rust
   pub struct MediaPickerState
@@ -522,6 +580,13 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn tick (& mut self)
   fn poll (& mut self)
   fn apply (& mut self) -> Option < String >
+  ```
+
+### `src/tui/media_picker_view.rs` (Role: tui, Lines: 167)
+- **Responsibility**: Core tui logic in src/tui/media_picker_view.rs
+- **Imports**: use ratatui :: { layout :: { Alignment , Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , Clear , List , ListItem , Paragraph } , Frame , } , use super :: media_picker :: MediaPickerState 
+- **Public Functions & Signatures**:
+  ```rust
   fn render_media_picker (f : & mut Frame , area : Rect , state : & MediaPickerState)
   ```
 
@@ -529,9 +594,9 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 - **Responsibility**: Core tui logic in src/tui/media_tab/tests.rs
 - **Imports**: use super :: * 
 
-### `src/tui/media_tab.rs` (Role: tui, Lines: 616)
+### `src/tui/media_tab.rs` (Role: tui, Lines: 325)
 - **Responsibility**: Core tui logic in src/tui/media_tab.rs
-- **Imports**: use chrono :: { Datelike , Local , NaiveDate , NaiveDateTime } , use ratatui :: { layout :: { Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , List , ListItem , ListState , Paragraph } , Frame , } , use std :: collections :: HashMap , use std :: time :: Instant , use super :: media_inspector :: render_anime_inspector , use super :: media_modal :: { render_delete_modal , render_force_sync_modal } , use crate :: mal :: { AnimeSyncHistory , AnimeSyncRecord , MalHandler , SyncStatus } 
+- **Imports**: use ratatui :: widgets :: ListState , use std :: time :: Instant , pub use super :: media_tab_view :: render_media_tab , # [cfg (test)] use super :: media_tab_view :: { build_rows , MediaRow } , use crate :: mal :: { AnimeSyncHistory , AnimeSyncRecord , MalHandler , SyncStatus } , # [cfg (test)] use chrono :: NaiveDate 
 - **Types & Enums**:
   ```rust
   pub enum GroupMode
@@ -559,18 +624,29 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn delete_selected (& mut self , remove_all_in_group : bool)
   fn set_status (& mut self , msg : String)
   fn trigger_sync (& mut self , force : bool)
+  ```
+
+### `src/tui/media_tab_view.rs` (Role: tui, Lines: 297)
+- **Responsibility**: Core tui logic in src/tui/media_tab_view.rs
+- **Imports**: use chrono :: { Datelike , Local , NaiveDate , NaiveDateTime } , use ratatui :: { layout :: { Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , List , ListItem , Paragraph } , Frame , } , use std :: collections :: HashMap , use super :: media_inspector :: render_anime_inspector , use super :: media_modal :: { render_delete_modal , render_force_sync_modal } , use super :: media_tab :: { GroupMode , MediaTabState } , use crate :: mal :: { AnimeSyncRecord , SyncStatus } 
+- **Public Functions & Signatures**:
+  ```rust
   fn render_media_tab (f : & mut Frame , area : Rect , state : & mut MediaTabState)
   ```
 
-### `src/tui.rs` (Role: tui, Lines: 1688)
+### `src/tui/types.rs` (Role: tui, Lines: 187)
+- **Responsibility**: Core tui logic in src/tui/types.rs
+- **Imports**: use chrono :: { DateTime , Local } , use ratatui :: widgets :: ListState , use std :: time :: Instant , use sysinfo :: System , use super :: media_picker :: MediaPickerState , use super :: media_tab :: MediaTabState , use crate :: monitor :: metrics :: { AppDetail , MetricsSnapshot } , use crate :: monitor :: power :: PowerState 
+
+### `src/tui.rs` (Role: tui, Lines: 269)
 - **Responsibility**: Core tui logic in src/tui.rs
-- **Imports**: use anyhow :: Result , use chrono :: { DateTime , Local } , use crossterm :: { event :: { self , Event , KeyCode , KeyModifiers } , execute , terminal :: { disable_raw_mode , enable_raw_mode , EnterAlternateScreen , LeaveAlternateScreen } , } , use ratatui :: { backend :: CrosstermBackend , layout :: { Alignment , Constraint , Direction , Layout , Rect } , style :: { Color , Modifier , Style } , text :: { Line , Span } , widgets :: { Block , Borders , Clear , Gauge , List , ListItem , ListState , Paragraph , Wrap } , Terminal , } , use std :: collections :: BTreeMap , use std :: io :: stdout , use std :: process :: { Command , Stdio } , use std :: time :: { Duration , Instant } , use sysinfo :: System , use crate :: exporter :: generate_ai_report , use crate :: logger :: { ActivityEvent , LogWriter } , use crate :: monitor :: metrics :: AppDetail , use crate :: monitor :: { MetricsMonitor , PowerMonitor , WindowMonitor } , use media_picker :: { render_media_picker , MediaPickerState } , use media_tab :: { render_media_tab , MediaTabState } 
+- **Imports**: use anyhow :: Result , use chrono :: { DateTime , Local } , use crossterm :: { event :: { self , Event } , execute , terminal :: { disable_raw_mode , enable_raw_mode , EnterAlternateScreen , LeaveAlternateScreen } , } , use ratatui :: { backend :: CrosstermBackend , layout :: { Constraint , Direction , Layout , Rect } , widgets :: ListState , Terminal , } , use std :: collections :: BTreeMap , use std :: io :: stdout , use std :: time :: { Duration , Instant } , use sysinfo :: System , use crate :: logger :: { ActivityEvent , LogWriter } , use crate :: monitor :: metrics :: AppDetail , use crate :: monitor :: { MetricsMonitor , PowerMonitor , WindowMonitor } , use media_picker :: MediaPickerState , use media_tab :: MediaTabState , use types :: { ActiveTab , LimitMode , ScreenTimeEntry , SortMetric , SortOrder , TuiState } 
 - **Public Functions & Signatures**:
   ```rust
   fn run_status_tui () -> Result < () >
   ```
 
-### `src/updater.rs` (Role: general, Lines: 313)
+### `src/updater.rs` (Role: general, Lines: 304)
 - **Responsibility**: Core general logic in src/updater.rs
 - **Imports**: use anyhow :: { bail , Context , Result } , use serde :: Deserialize , use std :: fs , use std :: path :: { Path , PathBuf } , use std :: process :: Command 
 - **Types & Enums**:
@@ -593,9 +669,10 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 3. **Persistence / I/O**: Domain logic calls infra for disk/terminal I/O.
 4. **Exit**: Graceful termination with standard exit codes.
 
-## 5. Verification Commands
+## 5. Build, Test & Lint Gates (Not Runtime Verification)
 ```bash
 cargo build --release --target x86_64-unknown-linux-gnu
 cargo test --all-targets
 cargo clippy --all-targets -- -D warnings && cargo fmt --check
+# Gates only; verify changed behavior by running the app/binary/UI.
 ```

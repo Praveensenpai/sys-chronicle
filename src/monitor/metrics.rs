@@ -87,75 +87,76 @@ impl MetricsMonitor {
         }
     }
 
+    fn collect_hwmon_device(
+        path: &Path,
+        cpu_temps: &mut Vec<(f32, String)>,
+        fallback_temps: &mut Vec<(f32, String)>,
+        cpu_fans: &mut Vec<(u32, String)>,
+        fallback_fans: &mut Vec<(u32, String)>,
+    ) {
+        let device_name = Self::read_text(path.join("name")).unwrap_or_else(|| "sensor".into());
+        let source_is_cpu = matches!(
+            device_name.as_str(),
+            "coretemp" | "k10temp" | "zenpower" | "cpu_thermal" | "x86_pkg_temp"
+        );
+        for index in 1..=16 {
+            let label = Self::read_text(path.join(format!("temp{index}_label")))
+                .unwrap_or_else(|| format!("{device_name} temp"));
+            if let Some(mdeg) = Self::read_number(path.join(format!("temp{index}_input"))) {
+                let target = if source_is_cpu || Self::is_cpu_sensor_label(&label) {
+                    &mut *cpu_temps
+                } else {
+                    &mut *fallback_temps
+                };
+                target.push((mdeg as f32 / 1000.0, label));
+            }
+            let fan_label = Self::read_text(path.join(format!("fan{index}_label")))
+                .unwrap_or_else(|| format!("{device_name} fan"));
+            if let Some(rpm) = Self::read_number(path.join(format!("fan{index}_input"))) {
+                let target = if source_is_cpu || Self::is_cpu_sensor_label(&fan_label) {
+                    &mut *cpu_fans
+                } else {
+                    &mut *fallback_fans
+                };
+                target.push((rpm, fan_label));
+            }
+        }
+    }
+
     /// Reads Linux hwmon values directly because fan speeds are not exposed by sysinfo.
     /// Missing or inaccessible sensors are normal on many laptops and virtual machines.
     fn read_hardware_sensors() -> (Option<f32>, Option<String>, Option<u32>, Option<String>) {
         let Ok(entries) = fs::read_dir("/sys/class/hwmon") else {
             return (None, None, None, None);
         };
-
-        let mut cpu_temperatures: Vec<(f32, String)> = Vec::new();
-        let mut fallback_temperatures: Vec<(f32, String)> = Vec::new();
-        let mut cpu_fans: Vec<(u32, String)> = Vec::new();
-        let mut fallback_fans: Vec<(u32, String)> = Vec::new();
-
+        let (mut cpu_temps, mut fb_temps) = (Vec::new(), Vec::new());
+        let (mut cpu_fans, mut fb_fans) = (Vec::new(), Vec::new());
         for entry in entries.flatten() {
-            let path = entry.path();
-            let device_name = Self::read_text(path.join("name")).unwrap_or_else(|| "sensor".into());
-            let source_is_cpu = matches!(
-                device_name.as_str(),
-                "coretemp" | "k10temp" | "zenpower" | "cpu_thermal" | "x86_pkg_temp"
+            Self::collect_hwmon_device(
+                &entry.path(),
+                &mut cpu_temps,
+                &mut fb_temps,
+                &mut cpu_fans,
+                &mut fb_fans,
             );
-
-            for index in 1..=16 {
-                let label = Self::read_text(path.join(format!("temp{index}_label")))
-                    .unwrap_or_else(|| format!("{device_name} temp"));
-                let is_cpu_label = Self::is_cpu_sensor_label(&label);
-                if let Some(millidegrees) =
-                    Self::read_number(path.join(format!("temp{index}_input")))
-                {
-                    let reading = (millidegrees as f32 / 1000.0, label);
-                    if source_is_cpu || is_cpu_label {
-                        cpu_temperatures.push(reading);
-                    } else {
-                        fallback_temperatures.push(reading);
-                    }
-                }
-
-                let fan_label = Self::read_text(path.join(format!("fan{index}_label")))
-                    .unwrap_or_else(|| format!("{device_name} fan"));
-                let is_cpu_fan = source_is_cpu || Self::is_cpu_sensor_label(&fan_label);
-                if let Some(rpm) = Self::read_number(path.join(format!("fan{index}_input"))) {
-                    let reading = (rpm, fan_label);
-                    if is_cpu_fan {
-                        cpu_fans.push(reading);
-                    } else {
-                        fallback_fans.push(reading);
-                    }
-                }
-            }
         }
-
-        // The package sensor is usually the best CPU reading; take the hottest core if needed.
-        cpu_temperatures.sort_by(|a, b| b.0.total_cmp(&a.0));
-        fallback_temperatures.sort_by(|a, b| b.0.total_cmp(&a.0));
-        cpu_fans.sort_by_key(|reading| std::cmp::Reverse(reading.0));
-        fallback_fans.sort_by_key(|reading| std::cmp::Reverse(reading.0));
-
-        let temperature = cpu_temperatures
+        cpu_temps.sort_by(|a, b| b.0.total_cmp(&a.0));
+        fb_temps.sort_by(|a, b| b.0.total_cmp(&a.0));
+        cpu_fans.sort_by_key(|r| std::cmp::Reverse(r.0));
+        fb_fans.sort_by_key(|r| std::cmp::Reverse(r.0));
+        let temp = cpu_temps
             .into_iter()
             .next()
-            .or_else(|| fallback_temperatures.into_iter().next());
+            .or_else(|| fb_temps.into_iter().next());
         let fan = cpu_fans
             .into_iter()
             .next()
-            .or_else(|| fallback_fans.into_iter().next());
-
+            .or_else(|| fb_fans.into_iter().next());
         (
-            temperature.as_ref().map(|(value, _)| *value),
-            temperature.map(|(_, label)| label),
-            fan.as_ref().map(|(value, _)| *value),
-            fan.map(|(_, label)| label),
+            temp.as_ref().map(|(v, _)| *v),
+            temp.map(|(_, l)| l),
+            fan.as_ref().map(|(v, _)| *v),
+            fan.map(|(_, l)| l),
         )
     }
 

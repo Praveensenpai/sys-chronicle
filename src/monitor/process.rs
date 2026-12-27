@@ -136,28 +136,20 @@ pub fn get_proc_status_info(pid: u32) -> Option<(u32, u32, u64)> {
     }
 }
 
-pub fn collect_app_details(sys: &System, total_mem: u64) -> (Vec<AppDetail>, Vec<String>) {
+fn accumulate_app_map(sys: &System) -> BTreeMap<String, AppAcc> {
     let mut app_map: BTreeMap<String, AppAcc> = BTreeMap::new();
     let mut seen_tgids = HashSet::new();
-
     for (pid, p) in sys.processes() {
         if p.cmd().is_empty() {
             continue;
         }
-
         let Some((proc_pid, proc_tgid, rss_kb)) = get_proc_status_info(pid.as_u32()) else {
             continue;
         };
-
-        if proc_pid != proc_tgid || seen_tgids.contains(&proc_tgid) {
+        if proc_pid != proc_tgid || !seen_tgids.insert(proc_tgid) {
             continue;
         }
-        seen_tgids.insert(proc_tgid);
-
         let (name, raw_exe_path, cmdline) = resolve_process_identity(p);
-        let mem_mb = rss_kb / 1024;
-        let proc_cpu = p.cpu_usage();
-
         let entry = app_map.entry(name).or_insert(AppAcc {
             exe_path: raw_exe_path.clone(),
             cmdline: cmdline.clone(),
@@ -165,10 +157,9 @@ pub fn collect_app_details(sys: &System, total_mem: u64) -> (Vec<AppDetail>, Vec
             ram_mb: 0,
             cpu_pct: 0.0,
         });
-
         entry.process_count += 1;
-        entry.ram_mb += mem_mb;
-        entry.cpu_pct += proc_cpu;
+        entry.ram_mb += rss_kb / 1024;
+        entry.cpu_pct += p.cpu_usage();
         if entry.exe_path.is_empty() && !raw_exe_path.is_empty() {
             entry.exe_path = raw_exe_path;
         }
@@ -176,41 +167,38 @@ pub fn collect_app_details(sys: &System, total_mem: u64) -> (Vec<AppDetail>, Vec
             entry.cmdline = cmdline;
         }
     }
+    app_map
+}
 
-    let mut sorted_apps: Vec<(String, AppAcc)> = app_map.into_iter().collect();
+pub fn collect_app_details(sys: &System, total_mem: u64) -> (Vec<AppDetail>, Vec<String>) {
+    let mut sorted_apps: Vec<(String, AppAcc)> = accumulate_app_map(sys).into_iter().collect();
     sorted_apps.sort_by_key(|(_, acc)| std::cmp::Reverse(acc.ram_mb));
-
     let cpu_count = sys.cpus().len().max(1) as f32;
     let app_details: Vec<AppDetail> = sorted_apps
         .into_iter()
-        .map(|(name, acc)| {
-            let app_ram_pct = if total_mem > 0 {
+        .map(|(name, acc)| AppDetail {
+            exe_path: if acc.exe_path.is_empty() {
+                name.clone()
+            } else {
+                acc.exe_path
+            },
+            name,
+            cmdline: acc.cmdline,
+            process_count: acc.process_count,
+            ram_mb: acc.ram_mb,
+            ram_pct: if total_mem > 0 {
                 (acc.ram_mb as f32 / total_mem as f32) * 100.0
             } else {
                 0.0
-            };
-            AppDetail {
-                name: name.clone(),
-                exe_path: if acc.exe_path.is_empty() {
-                    name
-                } else {
-                    acc.exe_path
-                },
-                cmdline: acc.cmdline,
-                process_count: acc.process_count,
-                ram_mb: acc.ram_mb,
-                ram_pct: app_ram_pct,
-                cpu_pct: (acc.cpu_pct / cpu_count).clamp(0.0, 100.0),
-            }
+            },
+            cpu_pct: (acc.cpu_pct / cpu_count).clamp(0.0, 100.0),
         })
         .collect();
-
-    let top_apps: Vec<String> = app_details
+    let top_apps = app_details
         .iter()
         .take(4)
         .map(|app| format!("{} ({} MB)", app.name, app.ram_mb))
         .collect();
-
     (app_details, top_apps)
 }
 

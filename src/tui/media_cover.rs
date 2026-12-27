@@ -11,9 +11,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+mod halfblock;
+use halfblock::decode_halfblocks;
+
 use super::media_kitty::{
-    build_kitty_payload, clear_kitty_graphics, compute_portrait_cells, is_kitty_terminal,
-    write_raw_payload,
+    build_kitty_payload, clear_kitty_graphics, is_kitty_terminal, write_raw_payload,
 };
 use crate::mal::history::AnimeSyncRecord;
 
@@ -307,71 +309,6 @@ async fn fetch_cover_worker(
     Ok(())
 }
 
-fn decode_halfblocks(path: &Path, width: u16, height: u16) -> Option<Vec<Line<'static>>> {
-    let img = image::open(path).ok()?.to_rgb8();
-    let (orig_w, orig_h) = (img.width(), img.height());
-    let (disp_cols, disp_rows, col_offset, row_offset) =
-        compute_portrait_cells(orig_w, orig_h, width, height);
-
-    if disp_cols == 0 || disp_rows == 0 {
-        return None;
-    }
-
-    let target_w = disp_cols as u32;
-    let target_h = (disp_rows as u32) * 2;
-    let resized = image::imageops::resize(
-        &img,
-        target_w,
-        target_h,
-        image::imageops::FilterType::Triangle,
-    );
-
-    let mut lines = Vec::with_capacity(height as usize);
-    for _ in 0..row_offset {
-        lines.push(Line::from(" ".repeat(width as usize)));
-    }
-
-    let right_pad = (width as usize).saturating_sub(disp_cols as usize + col_offset as usize);
-    let left_pad_str = " ".repeat(col_offset as usize);
-    let right_pad_str = " ".repeat(right_pad);
-
-    for y in 0..disp_rows {
-        let mut spans = Vec::with_capacity(disp_cols as usize + 2);
-        if col_offset > 0 {
-            spans.push(Span::raw(left_pad_str.clone()));
-        }
-
-        let top_y = (y as u32) * 2;
-        let bot_y = top_y + 1;
-
-        for x in 0..disp_cols {
-            let top_p = resized.get_pixel(x as u32, top_y);
-            let bot_p = if bot_y < target_h {
-                resized.get_pixel(x as u32, bot_y)
-            } else {
-                top_p
-            };
-
-            let fg = Color::Rgb(top_p[0], top_p[1], top_p[2]);
-            let bg = Color::Rgb(bot_p[0], bot_p[1], bot_p[2]);
-
-            spans.push(Span::styled("▀", Style::default().fg(fg).bg(bg)));
-        }
-
-        if right_pad > 0 {
-            spans.push(Span::raw(right_pad_str.clone()));
-        }
-        lines.push(Line::from(spans));
-    }
-
-    let remaining_rows = (height as usize).saturating_sub(lines.len());
-    for _ in 0..remaining_rows {
-        lines.push(Line::from(" ".repeat(width as usize)));
-    }
-
-    Some(lines)
-}
-
 fn render_placeholder(f: &mut Frame, area: Rect, is_fetching: bool) {
     let block = Block::default()
         .borders(Borders::ALL)
@@ -408,29 +345,4 @@ fn render_placeholder(f: &mut Frame, area: Rect, is_fetching: bool) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_decode_halfblocks_produces_correct_dimensions_and_colors() {
-        let temp_dir = std::env::temp_dir();
-        let img_path = temp_dir.join("test_cover_sample.png");
-
-        let mut img = image::RgbImage::new(4, 4);
-        for x in 0..4 {
-            for y in 0..4 {
-                img.put_pixel(x, y, image::Rgb([255, 0, 0]));
-            }
-        }
-        img.save(&img_path).expect("save test image");
-
-        let lines = decode_halfblocks(&img_path, 4, 2).expect("decoded");
-        assert_eq!(lines.len(), 2);
-        assert_eq!(lines[0].spans.len(), 4);
-        assert_eq!(lines[0].spans[0].content, "▀");
-        assert_eq!(lines[0].spans[0].style.fg, Some(Color::Rgb(255, 0, 0)));
-        assert_eq!(lines[0].spans[0].style.bg, Some(Color::Rgb(255, 0, 0)));
-
-        let _ = std::fs::remove_file(img_path);
-    }
-}
+mod tests;
