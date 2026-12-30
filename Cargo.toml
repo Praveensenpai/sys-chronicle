@@ -4,6 +4,8 @@ version = "0.8.8"
 edition = "2021"
 authors = ["Praveensenpai"]
 description = "Timestamped system activity logger (apps, power, CPU/RAM) for AI analysis"
+repository = "https://github.com/Praveensenpai/sys-chronicle"
+license = "MIT"
 
 [[bin]]
 name = "sys-chronicle"
@@ -37,3 +39,14 @@ rand = "0.8"
 sha2 = "0.10"
 base64 = "0.22"
 
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = 0
+
+[profile.release]
+strip = "symbols"
+lto = "thin"
+opt-level = "s"
+panic = "abort"
