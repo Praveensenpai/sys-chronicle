@@ -55,8 +55,8 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn resource_section (events : & [ActivityEvent]) -> String
   ```
 
-### `src/exporter/mod.rs` (Role: general, Lines: 5)
-- **Responsibility**: Core general logic in src/exporter/mod.rs
+### `src/exporter.rs` (Role: general, Lines: 5)
+- **Responsibility**: Core general logic in src/exporter.rs
 - **Imports**: pub use ai :: generate_ai_report 
 
 ### `src/lib.rs` (Role: general, Lines: 7)
@@ -74,10 +74,6 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn timestamp (& self) -> & str
   ```
 
-### `src/logger/mod.rs` (Role: general, Lines: 5)
-- **Responsibility**: Core general logic in src/logger/mod.rs
-- **Imports**: pub use event :: ActivityEvent , pub use writer :: LogWriter 
-
 ### `src/logger/writer.rs` (Role: general, Lines: 110)
 - **Responsibility**: Core general logic in src/logger/writer.rs
 - **Imports**: use anyhow :: { Context , Result } , use chrono :: Local , use std :: fs :: { create_dir_all , OpenOptions } , use std :: io :: Write , use std :: path :: PathBuf , use super :: event :: ActivityEvent 
@@ -94,6 +90,10 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn read_recent_events (days : usize) -> Result < Vec < ActivityEvent > >
   fn read_events_for_date_range (start_date : & str , end_date : & str ,) -> Result < Vec < ActivityEvent > >
   ```
+
+### `src/logger.rs` (Role: general, Lines: 5)
+- **Responsibility**: Core general logic in src/logger.rs
+- **Imports**: pub use event :: ActivityEvent , pub use writer :: LogWriter 
 
 ### `src/main.rs` (Role: general, Lines: 242)
 - **Responsibility**: Core general logic in src/main.rs
@@ -347,10 +347,6 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   async fn run (& mut self , running : Arc < AtomicBool >) -> Result < () >
   ```
 
-### `src/monitor/mod.rs` (Role: general, Lines: 14)
-- **Responsibility**: Core general logic in src/monitor/mod.rs
-- **Imports**: pub use metrics :: MetricsMonitor , pub use mpv :: MpvMonitor , pub use power :: PowerMonitor , pub use timeline_tracker :: PlaybackInterval , pub use window :: WindowMonitor 
-
 ### `src/monitor/mpv.rs` (Role: general, Lines: 250)
 - **Responsibility**: Core general logic in src/monitor/mpv.rs
 - **Imports**: use anyhow :: Result , use chrono :: Local , use serde :: Deserialize , use std :: env , use std :: path :: { Path , PathBuf } , use std :: sync :: atomic :: { AtomicBool , Ordering } , use std :: sync :: Arc , use tokio :: io :: { AsyncBufReadExt , AsyncWriteExt , BufReader } , use tokio :: net :: UnixStream , use tokio :: time :: { sleep , Duration } , use crate :: logger :: { ActivityEvent , LogWriter } , use super :: mpv_session :: MpvPlaybackSession 
@@ -455,6 +451,10 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   async fn run (& mut self , running : Arc < AtomicBool >) -> Result < () >
   fn find_hyprland_socket_and_sig () -> Option < (String , PathBuf) >
   ```
+
+### `src/monitor.rs` (Role: general, Lines: 14)
+- **Responsibility**: Core general logic in src/monitor.rs
+- **Imports**: pub use metrics :: MetricsMonitor , pub use mpv :: MpvMonitor , pub use power :: PowerMonitor , pub use timeline_tracker :: PlaybackInterval , pub use window :: WindowMonitor 
 
 ### `src/plugin.rs` (Role: general, Lines: 114)
 - **Responsibility**: Core general logic in src/plugin.rs
