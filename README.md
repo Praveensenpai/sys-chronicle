@@ -1,6 +1,6 @@
 <div align="center">
 
-# ⏱️ sys-chronicle
+# sys-chronicle
 ### システム・クロニクル — High-Performance System Activity Logger & Interactive TUI Explorer
 
 > **Ultra-lightweight Wayland window focus tracker, Ratatui dashboard, and AI context generator for Arch Linux.**
@@ -13,7 +13,7 @@
 
 <br>
 
-[📸 Visual Showcase](#-visual-showcase) • [⚡ Quick Start](#-quick-start) • [✨ Features](#-key-features) • [⌨️ Keybindings](#%EF%B8%8F-keyboard-shortcuts--controls) • [💻 CLI Usage](#-cli-usage) • [🎬 Anime & MAL Sync](#-myanimelist-companion-scrobbler-sys-chronicle-mal)
+[Visual Showcase](#-visual-showcase) • [Quick Start](#-quick-start) • [Features](#-key-features) • [Keybindings](#%EF%B8%8F-keyboard-shortcuts--controls) • [CLI Usage](#-cli-usage) • [Anime & MAL Sync](#-myanimelist-companion-scrobbler-sys-chronicle-mal)
 
 </div>
 
@@ -27,25 +27,25 @@
 
 ---
 
-## 📸 Visual Showcase
+## Visual Showcase
 
 <div align="center">
 
-### ⚡ Tab 1: Real-Time Live System Dashboard
+### Tab 1: Real-Time Live System Dashboard
 *Live CPU, RAM & Disk utilization gauges, hardware sensor telemetry (Package Temp & Fan RPM), active Wayland window focus, and interactive process inspector.*
 
 ![Live Dashboard](assets/tui_live_dashboard.png)
 
 <br>
 
-### 📊 Tab 2: Daily Accumulated Screen Time Analytics
+### Tab 2: Daily Accumulated Screen Time Analytics
 *Automated breakdown of active focused window time per application across the entire day.*
 
 ![Daily Analytics](assets/tui_daily_analytics.png)
 
 <br>
 
-### 🎬 Tab 3: Anime Chronicle & MyAnimeList Companion Inspector
+### Tab 3: Anime Chronicle & MyAnimeList Companion Inspector
 *Anti-cheat 80% unique coverage timeline gauge, seek-head vs. watched progress tracking, and automated MAL synchronization status.*
 
 ![Anime & MAL Sync](assets/tui_anime_mal_sync.png)
@@ -53,7 +53,7 @@
 </div>
 
 <details>
-<summary><b>🧠 View Gemini 3.5 Flash AI Classifier & Non-Anime Extra Detection (Click to expand)</b></summary>
+<summary><b> View Gemini 3.5 Flash AI Classifier & Non-Anime Extra Detection (Click to expand)</b></summary>
 <br>
 
 *Intelligent identification of live-action events, voice actress specials, Blu-ray extras, and audio dramas—bypassing MAL sync without polluting watch counts.*
@@ -68,9 +68,9 @@
 
 ---
 
-## 🚀 Quick Start
+## Quick Start
 
-### 🪄 One-Liner Magic (Recommended)
+### One-Liner Magic (Recommended)
 
 Install `sys-chronicle` and its companion scrobbler in seconds:
 
@@ -78,7 +78,7 @@ Install `sys-chronicle` and its companion scrobbler in seconds:
 curl -sSL https://raw.githubusercontent.com/Praveensenpai/sys-chronicle/main/install.sh | bash
 ```
 
-### 📦 Build From Source
+### Build From Source
 
 ```bash
 git clone https://github.com/Praveensenpai/sys-chronicle.git
@@ -90,23 +90,23 @@ cp target/release/sys-chronicle-mal ~/.local/bin/
 
 ---
 
-## ✨ Key Features
+## Key Features
 
 | Feature | Description |
 | :--- | :--- |
-| 🪟 **Event-Driven Focus Logging** | Connects to Hyprland Wayland IPC (`.socket2.sock`) for true **0% CPU polling** window focus capture. |
-| 💽 **Storage Telemetry** | Tracks the volume backing `/` — used capacity, total size, fill percentage, filesystem type and SSD/HDD media class. Samples `/` directly so hung network or FUSE mounts (sshfs, NFS) never freeze the dashboard. |
-| 📊 **Interactive Ratatui TUI** | 3 full-featured views: Live Telemetry, Daily Screen Time Analytics, and Anime Chronicle Inspector. |
-| 🎬 **Anti-Cheat 80% Scrobbler** | Merges disjoint intervals to calculate true unique playback coverage—no scrubbing exploits. |
-| 🧠 **Gemini 3.5 Flash AI Classifier** | Distinguishes canonical anime episodes from live-action events, Blu-ray extras, and bonuses. |
-| 🛡️ **Ahead-of-MAL Guard** | Prevents re-watching older episodes from accidentally downgrading progress already logged on MAL. |
-| 🤖 **1-Keypress AI Export (`e`)** | Formats today's complete timeline into Markdown and copies straight to clipboard (`wl-copy`). |
-| ⚙️ **Lightweight Systemd Daemon** | Operates silently as a background user daemon (`sys-chronicle.service`) consuming ~10 MB RAM. |
-| 💾 **Rolling JSONL Storage** | Saves daily audit trails to `~/.local/share/sys-chronicle/logs/activity-YYYY-MM-DD.jsonl`. |
+|  **Event-Driven Focus Logging**| Connects to Hyprland Wayland IPC (`.socket2.sock`) for true **0% CPU polling**window focus capture. |
+|  **Storage Telemetry**| Tracks the volume backing `/` — used capacity, total size, fill percentage, filesystem type and SSD/HDD media class. Samples `/` directly so hung network or FUSE mounts (sshfs, NFS) never freeze the dashboard. |
+|  **Interactive Ratatui TUI**| 3 full-featured views: Live Telemetry, Daily Screen Time Analytics, and Anime Chronicle Inspector. |
+|  **Anti-Cheat 80% Scrobbler**| Merges disjoint intervals to calculate true unique playback coverage—no scrubbing exploits. |
+|  **Gemini 3.5 Flash AI Classifier**| Distinguishes canonical anime episodes from live-action events, Blu-ray extras, and bonuses. |
+|  **Ahead-of-MAL Guard**| Prevents re-watching older episodes from accidentally downgrading progress already logged on MAL. |
+|  **1-Keypress AI Export (`e`)**| Formats today's complete timeline into Markdown and copies straight to clipboard (`wl-copy`). |
+|  **Lightweight Systemd Daemon**| Operates silently as a background user daemon (`sys-chronicle.service`) consuming ~10 MB RAM. |
+|  **Rolling JSONL Storage**| Saves daily audit trails to `~/.local/share/sys-chronicle/logs/activity-YYYY-MM-DD.jsonl`. |
 
 ---
 
-## ⌨️ Keyboard Shortcuts & Controls
+## Keyboard Shortcuts & Controls
 
 Launch the interactive dashboard anytime with:
 
@@ -116,7 +116,7 @@ sys-chronicle status
 
 | Shortcut | Action | Description |
 | :---: | :--- | :--- |
-| **`Tab`** | **Cycle Views** | Cycle across **Live Dashboard** ➔ **Daily Analytics** ➔ **Anime & MAL Sync** |
+| **`Tab`**| **Cycle Views**| Cycle across **Live Dashboard****Daily Analytics****Anime & MAL Sync**|
 | **`/`** | **Fuzzy Search** | Filter running applications in real-time as you type *(Live/Analytics)* |
 | **`K`** | **Kill Application** | Opens red confirmation modal to terminate selected app processes (`SIGTERM`) |
 | **`e`** | **Instant AI Export** | Formats today's activity into Markdown payload and copies to clipboard (`wl-copy`) |
@@ -125,16 +125,16 @@ sys-chronicle status
 | **`m`** | **Map Folder to MAL** | On Anime tab: opens MAL search picker to bind the selected file's folder to a specific MAL entry |
 | **`d`** / **`Delete`** | **Remove History** | On Anime tab: opens confirmation modal to remove the selected entry (or entire show/folder with `a`) from local history |
 | **`l`** / **`Enter`** | **Load More** | On Anime tab: list starts at 50 entries; press `l` (or `Enter` on the `+ Load more` row) to load 50 more |
-| **`g`** | **Group Sessions** | On Anime tab: cycle temporal grouping (**`Day`** ➔ **`Week`** ➔ **`Month`** ➔ **`Flat`**) |
+| **`g`**| **Group Sessions**| On Anime tab: cycle temporal grouping (**`Day`****`Week`****`Month`****`Flat`**) |
 | **`r`** | **Refresh Anime** | On Anime tab: reloads playback history from disk |
 | **`o`** | **Toggle Sort Order** | Toggle sorting order (**`Descending ↓`** ↔ **`Ascending ↑`**) |
-| **`t`** | **Toggle List Limit** | Cycle application limit count (**`10`** ➔ **`25`** ➔ **`All`**) |
-| **`p`** | **Pause / Resume** | Freeze live sampling with relative timestamp badge (`⏸️ PAUSED (X ago)`) |
+| **`t`**| **Toggle List Limit**| Cycle application limit count (**`10`****`25`****`All`**) |
+| **`p`**| **Pause / Resume**| Freeze live sampling with relative timestamp badge (` PAUSED (X ago)`) |
 | **`q`** / **`Esc`** | **Exit TUI** | Return to terminal shell |
 
 ---
 
-## 💻 CLI Usage
+## CLI Usage
 
 ```bash
 # Launch interactive Ratatui TUI dashboard
@@ -163,7 +163,7 @@ sys-chronicle update --force
 
 ---
 
-## 🎬 MyAnimeList Companion Scrobbler (`sys-chronicle-mal`)
+## MyAnimeList Companion Scrobbler (`sys-chronicle-mal`)
 
 `sys-chronicle-mal` is the official companion binary that scrobbles watched anime to MyAnimeList when reaching the real 80% watch threshold in MPV.
 
@@ -186,17 +186,17 @@ Total Unique Watched: 19 mins / 24 mins = 79.1% (Pending...)
 - Once 80% real coverage is reached, triggers MAL synchronization without spamming.
 
 ### Scrobbler Features
-- 🔑 **Official MAL API v2 with PKCE OAuth2**: Secure interactive browser login with zero secret leaking.
-- 🧠 **Dual-Tier AI + Regex Parser**:
+- **Official MAL API v2 with PKCE OAuth2**: Secure interactive browser login with zero secret leaking.
+- **Dual-Tier AI + Regex Parser**:
   - **Primary**: **DeepSeek** (`http://mochi:4000/v1/chat/completions`, model `v4.1flash`) for zero-quota local/network title extraction and season normalization.
   - **Secondary Fallback**: **Google Gemini** (`gemini-3.1-flash-lite`) if DeepSeek is disabled or unreachable.
   - **Tertiary Fallback**: Offline deterministic regex parser if neither AI endpoint is available.
-- 📊 **Dedicated 3rd TUI Tab**: Switch to the **Anime & MAL Sync** tab (<kbd>Tab</kbd>) to inspect playback progress bars, watch percentages, and sync statuses (`[▶ WATCHING]`, `[✓ SYNCED]`, `[⏩ MAL AHEAD]`, `[🎬 LIVE-ACT]`).
-- 🛡️ **Ahead-of-MAL Downgrade Guard**: Prevents re-watching earlier episodes from overwriting higher progress already recorded on MyAnimeList.
-- ⚡ **Manual & Force Sync**: Instant sync inside the TUI (<kbd>s</kbd> / <kbd>Enter</kbd>) or via CLI (`sys-chronicle-mal sync <NAME>`), with modal confirmation (<kbd>f</kbd> or `--force`) to override MAL progress when intentional.
-- 🗂️ **Folder-Scoped Overrides**: Bind a folder to a MAL entry once and every file inside inherits it — renamed files, specials, `Other/` extras. Longest-ancestor-prefix matching, so nested folders can override parents. Press <kbd>m</kbd> in the MediaSync tab to search and bind, or use `sys-chronicle-mal map <path> --id <mal_id>`. Existing history rows are rewritten immediately.
-- 🎯 **Media-Type Aware Matching**: Candidates are filtered by MAL's own `media_type`, so `Specials`/`OVA`/`Movie` entries are rejected for series queries and mismatched seasons are rejected outright instead of silently winning a score.
-- 🔔 **Desktop Notifications**: Sends desktop alerts via `notify-send` when an episode is updated.
+- **Dedicated 3rd TUI Tab**: Switch to the **Anime & MAL Sync**tab (<kbd>Tab</kbd>) to inspect playback progress bars, watch percentages, and sync statuses (`[▶ WATCHING]`, `[SYNCED]`, `[MAL AHEAD]`, `[LIVE-ACT]`).
+- **Ahead-of-MAL Downgrade Guard**: Prevents re-watching earlier episodes from overwriting higher progress already recorded on MyAnimeList.
+- **Manual & Force Sync**: Instant sync inside the TUI (<kbd>s</kbd> / <kbd>Enter</kbd>) or via CLI (`sys-chronicle-mal sync <NAME>`), with modal confirmation (<kbd>f</kbd> or `--force`) to override MAL progress when intentional.
+- **Folder-Scoped Overrides**: Bind a folder to a MAL entry once and every file inside inherits it — renamed files, specials, `Other/` extras. Longest-ancestor-prefix matching, so nested folders can override parents. Press <kbd>m</kbd> in the MediaSync tab to search and bind, or use `sys-chronicle-mal map <path> --id <mal_id>`. Existing history rows are rewritten immediately.
+- **Media-Type Aware Matching**: Candidates are filtered by MAL's own `media_type`, so `Specials`/`OVA`/`Movie` entries are rejected for series queries and mismatched seasons are rejected outright instead of silently winning a score.
+- **Desktop Notifications**: Sends desktop alerts via `notify-send` when an episode is updated.
 
 ### AI Configuration & Commands
 
@@ -250,13 +250,13 @@ ln -sf ~/.local/bin/sys-chronicle-mal ~/.config/sys-chronicle/plugins/sys-chroni
 
 ---
 
-## 🔌 Event-Driven Plugin System
+## Event-Driven Plugin System
 
 `sys-chronicle` features an asynchronous, non-blocking plugin hook engine. Any executable file placed inside `~/.config/sys-chronicle/plugins/` will automatically receive system activity events formatted as JSON over `stdin`.
 
 ---
 
-## 🤖 Example Prompt for AI Analysis
+## Example Prompt for AI Analysis
 
 Run the export shortcut:
 ```bash
@@ -268,13 +268,13 @@ Then paste into your favorite AI prompt:
 
 ---
 
-## 📁 Storage & Systemd Service
+## Storage & Systemd Service
 
 - **Service Status**: `systemctl --user status sys-chronicle.service`
 - **Log Location**: `~/.local/share/sys-chronicle/logs/activity-YYYY-MM-DD.jsonl`
 
 ---
 
-## 📄 License
+## License
 
 [MIT License](LICENSE)
